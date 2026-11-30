@@ -1,0 +1,310 @@
+# anki-bar: Anki reviews in the Catppuccin bar
+
+Status: design, awaiting approval · 2026-11-30
+
+## Why
+
+The owner is learning Mandarin and wants spaced-repetition reviews to come to
+them during the day instead of depending on remembering to open Anki. The
+reviews must count everywhere: the owner has an AnkiWeb account, and reviews
+done in the bar must sync with Anki on other devices (desktop, phone) and back.
+
+This is project 2 of 3. Project 1 (done, merged in `~/projects/qsbar`) gave
+the Catppuccin Quickshell bar configurable layouts and a plugin system; this
+plugin is built against that API. Project 3 (Stylix) is unrelated.
+
+## Goals
+
+- A **bar plugin** (`id = "anki"`) in its own repo/flake, built with
+  `catppuccin-bar.lib.mkPlugin`, providing:
+  - a **pill** in the top bar showing the active deck's due count (e.g. `文 12`);
+    click opens the review window;
+  - a **dashboard tile** showing the next due card: click reveals the answer,
+    then click one of Again / Hard / Good / Easy;
+  - a **review window** for longer sessions: keyboard-driven (Space/Enter
+    flips, 1–4 grade, `u` undo, Esc closes), with a deck picker and sync status;
+  - an **IPC target** (`anki`) so the owner can bind compositor keys
+    (`catppuccin-bar ipc call anki toggle`).
+- **Two-way sync with AnkiWeb**: reviews in the bar show up in Anki elsewhere and
+  vice versa. Offline reviews are kept and sent on the next sync.
+- **Configured from Nix** (the plugin's `settings` in home-manager):
+  - several decks; the **active deck is chosen in the widget** and remembered in
+    `~/.local/share/anki-bar/`, so switching needs no rebuild. If the remembered
+    deck is no longer configured, the first configured deck is used;
+  - optional **new cards per day** for each configured deck;
+  - **field mappings** per note type, so cards render in the bar's own style.
+- **Mandarin extras** (optional, on by default for mapped note types that have a
+  reading): tone-coloured pinyin and hanzi, word audio played on reveal,
+  example sentence with its own audio button.
+- Works with any deck: unmapped note types use a **simplified rendering** of the
+  card's HTML.
+
+## Non-goals
+
+- Editing or adding notes, browsing decks, statistics, typing/handwriting
+  answers, multiple Anki profiles.
+- A web-view fallback (Quickshell is not built with QtWebEngine — decided with
+  the owner: simplified rendering instead).
+- Changing the bar repo. Everything uses the existing plugin API; if a bar change
+  turns out to be needed, stop and raise it.
+
+## Anti-goals (failures even if it works)
+
+- **Lost reviews or an overwritten AnkiWeb collection.** The plugin never does a
+  full upload on its own, and never discards local reviews without the owner
+  explicitly choosing to.
+- **The AnkiWeb password stored anywhere** (Nix config, store, disk). Only the
+  sync key AnkiWeb returns is kept.
+- **The bar degraded by the plugin**: a crashing or hanging helper must not
+  freeze or break the bar; the pill shows an error state and the helper is
+  restarted with backoff.
+- **Keyboard grabbed outside the review window.** Tiles and pills are
+  mouse-only (bar contract); only the open review window takes keyboard focus.
+
+## Constraints
+
+- Plugin contract (from qsbar's README): items/tiles get `settings` and
+  `pluginId` at creation, `screen`/`expanded` bound after; the root is created
+  once per shell; shared state lives in a module singleton; tiles are sized by
+  the grid; `runtimeInputs` go on the bar's PATH.
+- Anki's Python library comes from nixpkgs' `anki` package (`anki.lib` output,
+  `site-packages/anki`, version 25.09.x at time of writing), run with
+  `python3.withPackages (_: anki.dependencies)` and `PYTHONPATH` pointing at it.
+  Verified: opens collections, imports `.apkg`, has `sync_login`,
+  `sync_collection`, `sync_media`, and the v3 scheduler (`get_queued_cards`,
+  `answer_card`, `describe_next_states`). `anki.syncserver` is included.
+- Test deck: HSKStory "HSK 3.0 (2026) – HSK 1 Vocabulary", fetched with
+  `fetchurl` from
+  `https://audio.hskstory.com/downloads/anki/hskstory-hsk1-anki-v11.apkg`,
+  `sha256-N0qRlQZXlrBSka9PYodijbMkKwyTl13tOcf5jveZa60=` (CC BY-SA 4.0; not
+  committed to the repo). Deck name in Anki:
+  `HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory`. Note type
+  `HSKStory HSK 1 Recognition v1`, 300 notes, one card each, fields:
+  `Hanzi, ToneHanzi, TonePinyin, Meaning, Audio, ExampleHanzi, ExamplePinyin,
+  ExampleEnglish, StoryURL, StoryTitle`. Audio is HTML `<audio class="word-audio"
+  src="…mp3">` in `Audio`, and `<audio class="example-audio" src="…">` in
+  `StoryTitle` (sic). Tone marks are `<span class="tone tone-N">` in `ToneHanzi`
+  and `TonePinyin`.
+
+## Approaches considered
+
+How the QML talks to Anki:
+
+- **A. One long-running helper over JSON lines (chosen by the owner).** The
+  root starts `anki-bar-helper serve` with Quickshell's `Process`; requests and
+  events are one JSON object per line on stdin/stdout. The helper keeps the
+  collection open (instant next card), syncs in the background, and is the only
+  process touching the collection file.
+- B. One command per action (`anki-bar next`, `anki-bar answer 3`): reloads the
+  collection every click; concurrent invocations collide on Anki's lock.
+- C. A local socket server: extra moving parts with a single client.
+
+How unmapped cards render (decided with the owner): **simplified HTML in Qt
+rich text** (chosen) vs a separate Python web-view window vs patching
+Quickshell for QtWebEngine.
+
+## Design
+
+### Repo and packaging
+
+`~/projects/anki-bar`, a flake with inputs `nixpkgs` and `catppuccin-bar`
+(`github:fdABB-Gym-Samuel/qsbar` or the owner's actual remote — builder: use a
+`path:` input during development and leave a note for the owner).
+
+- `qml/` — the QML module `AnkiBar` (qmldir): `AnkiService` (singleton),
+  `AnkiPill`, `AnkiTile`, `AnkiRoot`, `ReviewWindow`, `CardView`, helpers.
+- `helper/` — Python package `anki_bar` (`serve`, `login`, `logout`, `status`
+  subcommands).
+- Packages: `anki-bar-helper` (Python app with an `anki-bar` executable) and
+  `default` = the plugin (`mkPlugin`: `id = "anki"`, `qmlModule = "AnkiBar"`,
+  `barItems.default = "AnkiPill.qml"`, `tiles.default = "AnkiTile.qml"`,
+  `root = "AnkiRoot.qml"`, `runtimeInputs = [ anki-bar-helper pipewire ]`).
+- `nix run .#anki-bar -- login` (and the `anki-bar` command on PATH via the bar)
+  for the one-time login.
+
+### Settings (home-manager)
+
+```nix
+programs.catppuccinBar.plugins = [{
+  package = inputs.anki-bar.packages.${system}.default;
+  settings = {
+    decks = [ "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory" ];
+    newPerDay = { "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory" = 20; };  # optional
+    syncMinutes = 10;          # background sync interval; 0 = only manual/at start
+    autoplayAudio = true;      # play word audio on reveal
+    toneColors = true;
+    mappings = { };            # extra/override mappings, keyed by note type name
+  };
+}];
+```
+
+Settings are passed by the bar as JSON; the root sends them to the helper in a
+`configure` request. The helper validates them and reports problems as an error
+state (shown in the pill/window, logged), never by crashing.
+
+**Mappings** are keyed by **note type name** (a note's structure is a property
+of its note type, not its deck). A mapping names fields by role:
+
+```nix
+"HSKStory HSK 1 Recognition v1" = {
+  front = "Hanzi";              # shown on the question side (required)
+  frontToned = "ToneHanzi";     # optional: front with tone spans
+  reading = "TonePinyin";       # optional: pinyin/reading
+  meaning = "Meaning";          # required: answer
+  audio = "Audio";              # optional: word audio
+  example = "ExampleHanzi";     # optional
+  exampleReading = "ExamplePinyin";
+  exampleMeaning = "ExampleEnglish";
+  exampleAudio = "StoryTitle";
+};
+```
+
+The helper ships built-in mappings (this one for the HSKStory deck); the
+`mappings` setting adds to or overrides them.
+
+### Helper (`anki_bar`)
+
+Data dir: `$ANKI_BAR_DATA`, default `$XDG_DATA_HOME/anki-bar`
+(`~/.local/share/anki-bar`): `collection.anki2` (+ media folder), `auth.json`
+(sync key + endpoint; mode 0600), `state.json` (active deck).
+
+`anki-bar login`: prompts for AnkiWeb email and password (no echo), calls
+`sync_login`, stores only the returned key in `auth.json`. `logout` deletes it.
+`status` prints login state, last sync, due counts (for debugging).
+
+`anki-bar serve`: JSON lines on stdin/stdout; logs to stderr.
+
+Requests (`{"id": n, "cmd": ..., ...}`; each gets `{"id": n, "ok": true, ...}`
+or `{"id": n, "ok": false, "error": "..."}`):
+- `configure {settings}` — apply settings (decks, per-deck new-card limits,
+  mappings); select the active deck.
+- `setDeck {name}` — change the active deck (must be configured); persist it.
+- `next` — the next card of the active deck (v3 scheduler queue): `{card}` or
+  `{card: null, nextDue}` when nothing is due.
+- `answer {cardId, ease}` — ease 1–4; then returns the next card.
+- `undo` — undo the last answer; returns that card again.
+- `sync` — sync now.
+
+Events pushed unprompted (`{"event": ..., ...}`):
+- `state {loggedIn, syncing, lastSync, syncError, needsAttention, decks:
+  [{name, new, learn, review}], activeDeck}` — after every change.
+
+`card` payload: `{id, noteType, mapped: bool, question, answer, front,
+frontToned: [{text, tone}], reading: [{text, tone}], meaning, example,
+exampleReading, exampleMeaning, audio: [path], exampleAudio: [path], intervals:
+{1: "1m", 2: "6m", 3: "1d", 4: "4d"}}`. For mapped cards `question/answer` are
+empty; for unmapped ones `question`/`answer` are simplified HTML (below) and the
+role fields are empty. Audio paths are absolute files in the media folder.
+
+**Simplified HTML** (unmapped cards): render with the collection's own card
+rendering (`card.question()`, `card.answer()`), then: drop `<script>`, `<style>`
+and event-handler attributes; turn `[sound:x]` and `<audio src>` into the audio
+list; make `<img src>` absolute `file://` paths; keep tags Qt rich text supports
+(`b i u br p div span font img table`), and inline `color` styles.
+
+**Tones**: from `tone-N`/`toneN` classes when present (HSKStory); otherwise
+derived from pinyin tone marks or tone numbers per syllable, and aligned to
+hanzi only when the syllable and character counts match. Neutral tone is 5.
+
+**New cards per day**: for each deck with a configured limit, the helper gives
+the deck its own options preset named `anki-bar: <deck>` (cloned from the
+deck's current preset the first time) and sets new/day there. This syncs to
+AnkiWeb, so other devices follow. Decks without a configured limit are left
+alone.
+
+**Sync** (`sync_collection`, then `sync_media` for audio):
+- at `serve` start, every `syncMinutes`, when the review window closes, and on
+  the `sync` request; never concurrently with an answer (one worker thread owns
+  the collection; requests queue).
+- First run (empty local collection) and "full sync required" with no local
+  changes since the last sync: **full download** automatically.
+- "Full sync required" while local reviews are unsynced: **do nothing
+  automatically**; set `needsAttention` with both choices. The review window then
+  shows them explicitly: "Download from AnkiWeb (discards N local reviews)" /
+  "Upload to AnkiWeb (replaces AnkiWeb's copy)", each behind a confirmation
+  (`sync {mode: "download"|"upload"}`).
+- Not logged in: everything works locally; `state.loggedIn = false`; the pill
+  shows sync off.
+- Network errors: keep working offline, retry on the next interval.
+
+### QML (`AnkiBar`)
+
+- **AnkiService** (singleton): owns the `Process` running `anki-bar serve`, the
+  request/response bookkeeping and the latest `state` and `card`. Restarts the
+  helper on exit with backoff (1s, 2s, 4s … max 60s); while down, `state.error`
+  explains it. Holds `revealed` for the current card (shared, so tile and window
+  agree). It is started by the root (configure is sent with the root's
+  settings), so pills and tiles never start a helper themselves.
+- **AnkiRoot**: calls `AnkiService.start(settings)`; contains the
+  `ReviewWindow` and the `IpcHandler { target: "anki" }` with `toggle()`,
+  `open()`, `close()`, `sync()`.
+- **AnkiPill**: `Theme`-styled `Pill`; icon 文; label = due total of the active
+  deck (new + learn + review), `✓` when 0; accent dims when not logged in, shows
+  a spinner while syncing, red when `syncError`/`needsAttention`/helper down.
+  Click toggles the review window. Hidden only when the plugin is unconfigured
+  (no decks).
+- **AnkiTile**: `Tile`-styled; header = deck name + due counts; body =
+  `CardView`; click on the card reveals; once revealed, four grade buttons with
+  intervals. Nothing due: "All done" + time until next due. Error states as text.
+- **ReviewWindow**: a layer-shell overlay on the focused monitor, centered, with
+  `keyboardFocus: Exclusive` only while open; `CardView` large; deck picker
+  (configured decks with their due counts); sync status line and a "Sync now"
+  button; the `needsAttention` choice UI. Keys: Space/Enter reveal (or Good
+  when revealed — no: Enter = reveal only, to avoid accidental grades), 1–4
+  grade, `u` undo, `s` sync, Esc close. Closing triggers a sync.
+- **CardView**: mapped → front (tone-coloured if `toneColors`) large; on
+  reveal: reading (tone-coloured), meaning, example sentence + reading +
+  meaning, audio buttons. Unmapped → `question`/`answer` as Qt rich text.
+  Fonts: hanzi use a CJK family ("Noto Sans CJK SC", falling back via
+  fontconfig); other text uses `Theme.font`.
+- **Tone colours** (Catppuccin): 1 `Theme.red`, 2 `Theme.peach`, 3
+  `Theme.green`, 4 `Theme.blue`, 5 `Theme.overlay0`.
+- **Audio**: `pw-play <file>` via `Process` (new playback stops the previous);
+  word audio autoplays on reveal when `autoplayAudio`. Builder verifies
+  `pw-play` plays the deck's mp3s; if not, use `mpv --no-video` instead (and put
+  that in `runtimeInputs`).
+
+### Error handling summary
+
+| Situation | Behaviour |
+|-----------|-----------|
+| helper missing/crashes | pill red, tile/window say "Anki helper stopped — restarting"; backoff restart |
+| not logged in | works locally; pill shows sync-off; window explains `anki-bar login` |
+| deck in settings not in collection | listed as missing in the picker; error state if it's the active deck |
+| invalid settings | error state naming the setting; plugin otherwise idle |
+| network down | offline; retry on interval |
+| full sync required | auto download only if no local changes; else `needsAttention` + explicit choice |
+
+### Testing
+
+- **Helper (pytest, in `nix flake check`)**, against a temp data dir with the
+  HSKStory fixture imported:
+  - `next` returns a mapped card with the HSKStory fields, tones from spans,
+    absolute existing audio paths for word and example;
+  - `answer` advances, `undo` returns the same card, due counts change;
+  - `setDeck` persists and falls back when the deck isn't configured;
+  - per-deck `newPerDay` creates/updates `anki-bar: <deck>` preset and the queue
+    respects it;
+  - simplified HTML: scripts/handlers stripped, `[sound:]`/`<audio>` extracted,
+    images absolutised (use a Basic note with such content);
+  - tone derivation from marks and numbers, and alignment rules;
+  - JSON-lines protocol: requests answered in order, malformed line → error
+    response, not a crash;
+  - **sync against a local `anki.syncserver`** (two data dirs as two devices):
+    review on A, sync A then B → B sees it; first-run full download; full sync
+    required with local changes → `needsAttention`, no automatic upload or
+    download.
+- **QML smoke (headless, reusing qsbar's `scripts/smoke.sh`)** with a generated
+  bar config (plugin in bar and dashboard) and `ANKI_BAR_DATA` pointing at a
+  fixture data dir: pill shows the due count; tile shows 一 (or the first
+  queued card); an IPC `toggle` opens the review window; logs free of errors.
+  Screenshots checked by eye.
+- Manual (owner): `anki-bar login`, a real sync with AnkiWeb, audio on real
+  hardware, keybinding.
+
+## Left to the builder
+
+- Exact protocol field names beyond those above, request ids, thread layout.
+- Visual details of tile/window within the bar's Theme.
+- How the smoke test obtains qsbar's harness (flake input's source is fine).
+- Whether `anki-bar` CLI and helper are one executable (preferred) or two.
