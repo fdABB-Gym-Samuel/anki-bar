@@ -1,0 +1,5 @@
+[project]
+name = "anki-bar"
+version = "0.1.0"
+description = "Anki helper for the Catppuccin bar plugin"
+requires-python = ">=3.12"

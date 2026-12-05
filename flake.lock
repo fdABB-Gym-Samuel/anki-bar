@@ -1,0 +1,49 @@
+{
+  "nodes": {
+    "catppuccin-bar": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1796001997,
+        "narHash": "sha256-kyranms6pk9cix4HO8NcOW2RDEUtT+5XMVbfFwy19B4=",
+        "ref": "refs/heads/main",
+        "rev": "2f76f1677454025fe0574e6ea2e9682902f7b7c1",
+        "revCount": 32,
+        "type": "git",
+        "url": "ssh://git@github.com/fdABB-Gym-Samuel/qsbar"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/fdABB-Gym-Samuel/qsbar"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1784497964,
+        "narHash": "sha256-vlHUuqAcbcH2RKmHbPiuQzbv1pnzzavXnI62RD0bqCU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "241313f4e8e508cb9b13278c2b0fa25b9ca27163",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "catppuccin-bar": "catppuccin-bar",
+        "nixpkgs": [
+          "catppuccin-bar",
+          "nixpkgs"
+        ]
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
