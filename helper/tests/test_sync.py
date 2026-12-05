@@ -134,3 +134,20 @@ def test_cli_login(data_dir, sync_server):
     assert r.returncode == 0, r.stderr
     assert paths.auth_path().exists()
     assert "Logged in" in r.stdout
+
+
+def test_resolve_rechecks_before_overwriting(device, sync_server):
+    a = device("a")
+    import_deck(a)
+    auth.login("u", "p", sync_server)
+    sa = session(a)
+    assert sync.sync(a, sa)["fullSync"] == "upload"   # server empty, user hasn't chosen yet
+    b = device("b")
+    import_deck(b)
+    auth.login("u", "p", sync_server)
+    sb = session(b)
+    sync.sync(b, sb)
+    assert sync.resolve_full(b, sb, "upload")["status"] == "ready"   # the phone uploads first
+    device("a")
+    r = sync.resolve_full(a, sa, "upload")   # stale choice made when AnkiWeb was empty
+    assert (r["status"], r["fullSync"]) == ("fullSyncRequired", "both")

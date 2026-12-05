@@ -85,4 +85,19 @@ ANKI_BAR_DATA="$out/data-reveal" WAIT=6 \
   "$qsbar/scripts/smoke.sh" bar "$out/reveal" "$out/config.json" >/dev/null || fail=1
 echo "inspect: $out/reveal/bar.png (revealed card, tone-coloured, with grade buttons)"
 
+
+# 6. A helper binary that doesn't exist: still restarts with backoff, and says so.
+fresh_data "$out/data-missing"
+ANKI_BAR_HELPER=/nonexistent/anki-bar ANKI_BAR_DATA="$out/data-missing" WAIT=8 \
+  "$qsbar/scripts/smoke.sh" bar "$out/missing" "$out/config.json" >/dev/null || fail=1
+n=$(count_log "$out/missing/bar.log" 'anki-bar: helper exited, restarting in')
+if [ "$n" -ge 2 ]; then ok "missing helper binary restarts with backoff ($n attempts)"; else bad "missing helper binary restarts ($n attempts)"; fi
+expect_log "$out/missing/bar.log" 'anki-bar: hint helper not running' "missing helper: hint says so"
+
+# 7. First run, not logged in, empty collection: the hint says to log in (not to import).
+rm -rf "$out/data-empty"; mkdir -p "$out/data-empty"
+ANKI_BAR_DATA="$out/data-empty" WAIT=6 \
+  "$qsbar/scripts/smoke.sh" dashboard "$out/empty" "$out/config.json" >/dev/null || fail=1
+expect_log "$out/empty/dashboard.log" 'anki-bar: hint .*run anki-bar login' "first run: hint says to log in"
+
 exit $fail

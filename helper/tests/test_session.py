@@ -159,3 +159,16 @@ def test_undo_only_undoes_answers(deck_col):
     assert s.undo() is True
     assert s.state()["card"]["id"] == top
     assert s.undo() is False
+
+
+def test_mapping_for_later_note_type_with_bad_field_falls_back(deck_col):
+    raw = {"decks": ["Plain"], "mappings": {"Later": {"word": "Typo", "wordPlain": "Front"}}}
+    s = session_for(deck_col, raw)
+    nt = deck_col.models.copy(deck_col.models.by_name("Basic"))
+    nt["name"] = "Later"
+    deck_col.models.update_dict(nt)
+    note = deck_col.new_note(deck_col.models.by_name("Later"))
+    note["Front"], note["Back"] = "F", "B"
+    deck_col.add_note(note, deck_col.decks.id("Plain"))
+    card = s.state()["card"]
+    assert card["mapped"] is False

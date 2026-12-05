@@ -97,6 +97,10 @@ class Server:
         except (ValueError, KeyError, TypeError) as e:
             self._write({"id": rid, "ok": False, "error": str(e)})
             return
+        except Exception as e:  # noqa: BLE001 - a bad request never ends the helper
+            _log(f"{cmd} failed: {e!r}")
+            self._write({"id": rid, "ok": False, "error": f"{type(e).__name__}: {e}"})
+            return
         self._write({"id": rid, "ok": True, "result": result})
         if emit:
             self.emit_state()
@@ -168,10 +172,20 @@ class Server:
             if result["status"] in ("ready", "fullSyncRequired"):
                 self.last_sync_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
             self.auth_mtime = auth.mtime()
-            self.emit_state()
-            while self.pending:
-                self._process(self.pending.pop(0))
-            self.syncing = False
+            try:
+                self._safe(self.emit_state)
+                while self.pending:
+                    line = self.pending.pop(0)
+                    self._safe(lambda: self._process(line))
+            finally:
+                self.syncing = False
+
+    def _safe(self, fn) -> None:
+        """Run fn; log instead of propagating, so the worker can always finish."""
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            _log(f"after sync: {e!r}")
 
     def wait_sync(self, timeout: float = 60) -> None:
         t = self.thread
@@ -187,7 +201,12 @@ class Server:
             media = sync.media_message(self.col)
             changed = media != self.media_msg
             self.media_msg = media
-            if changed or self.session.day_cutoff() != self.cutoff:
+            # Re-check what the bar shows: learning cards come due, the day rolls over.
+            fresh = self._state()
+            seen = self.last_state or {}
+            card_id = lambda s: (s.get("card") or {}).get("id")
+            if (changed or self.session.day_cutoff() != self.cutoff
+                    or fresh["due"] != seen.get("due") or card_id(fresh) != card_id(seen)):
                 self.emit_state()
             mtime = auth.mtime()
             if mtime is not None and mtime != self.auth_mtime:
@@ -224,10 +243,21 @@ class Server:
         self.wait_sync()
 
 
+def protocol_stream():
+    """A private copy of stdout for the protocol; sys.stdout then goes to stderr,
+    so anything Anki prints (e.g. "blocked main thread" traces) can't corrupt it."""
+    sys.stdout.flush()
+    stream = os.fdopen(os.dup(1), "w", buffering=1, encoding="utf-8")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    return stream
+
+
 def main() -> int:
+    out = protocol_stream()
     col = Collection(str(paths.collection_path()))
     session = Session(col)
-    server = Server(col, session, sys.stdout)
+    server = Server(col, session, out)
 
     def on_term(signum, frame):
         raise KeyboardInterrupt

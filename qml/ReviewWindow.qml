@@ -130,7 +130,10 @@ PanelWindow {
                     color: Theme.subtext0
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSizeLarge
-                    text: !Anki.state ? "Starting…" : "Done for now"
+                    width: parent.width - 40
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: Anki.hint
                 }
             }
 

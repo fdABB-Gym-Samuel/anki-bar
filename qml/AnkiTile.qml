@@ -14,16 +14,6 @@ Tile {
     onSettingsChanged: Anki.ensureStarted(settings)
 
     readonly property var st: Anki.state
-    readonly property bool missing: !!st && (st.activeDeck === null
-        || (st.missingDecks || []).indexOf(st.activeDeck) >= 0)
-
-    function fmtDuration(s) {
-        if (s === null || s === undefined) return "";
-        if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m";
-        if (s < 86400) return Math.round(s / 3600) + "h";
-        return Math.round(s / 86400) + "d";
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.tilePad
@@ -85,11 +75,7 @@ Tile {
                 color: Theme.subtext0
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize
-                text: !tile.st ? "Starting…"
-                    : tile.st.status === "error" ? tile.st.message
-                    : tile.missing ? "Import " + ((tile.settings && tile.settings.decks) ? tile.settings.decks[0] : "your deck") + " in Anki and sync"
-                    : tile.st.nextDueIn ? "Done for now · next in " + tile.fmtDuration(tile.st.nextDueIn)
-                    : "Done for now"
+                text: Anki.hint
             }
         }
 

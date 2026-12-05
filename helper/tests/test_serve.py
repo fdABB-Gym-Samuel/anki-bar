@@ -188,3 +188,59 @@ def test_serve_subprocess(deck_col):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_exception_after_sync_keeps_server_responsive(deck_col, monkeypatch):
+    srv, out = configured(deck_col, monkeypatch)
+    real = srv.session.state
+    calls = {"n": 0}
+
+    def flaky(**kw):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("boom")
+        return real(**kw)
+
+    monkeypatch.setattr(srv.session, "state", flaky)
+    srv.start_sync("t")
+    srv.wait_sync()
+    assert srv.syncing is False
+    out.seek(0), out.truncate()
+    srv.handle(json.dumps({"id": 9, "cmd": "undo"}))
+    assert lines(out)[0]["id"] == 9
+
+
+def test_unexpected_error_answers_instead_of_crashing(deck_col, monkeypatch):
+    srv, out = configured(deck_col, monkeypatch)
+    monkeypatch.setattr(srv.session, "undo", lambda: (_ for _ in ()).throw(RuntimeError("backend")))
+    out.seek(0), out.truncate()
+    srv.handle(json.dumps({"id": 10, "cmd": "undo"}))
+    msg = lines(out)[0]
+    assert msg["id"] == 10 and msg["ok"] is False and "backend" in msg["error"]
+
+
+def test_tick_emits_when_due_changes(deck_col, monkeypatch):
+    srv, out = configured(deck_col, monkeypatch)
+    out.seek(0), out.truncate()
+    srv.tick()
+    assert lines(out) == []
+    real = srv.session.state
+    monkeypatch.setattr(srv.session, "state",
+                        lambda **kw: {**real(**kw), "due": {"new": 0, "learning": 1, "review": 0}})
+    srv.tick()
+    assert lines(out)[0]["state"]["due"]["learning"] == 1
+
+
+def test_protocol_stream_separates_stdout():
+    import anki_bar.serve as serve_mod
+    saved, saved_fd = sys.stdout, os.dup(1)
+    try:
+        stream = serve_mod.protocol_stream()
+        assert sys.stdout is sys.stderr
+        assert stream.fileno() not in (1, 2)
+        assert os.path.samestat(os.fstat(1), os.fstat(2))
+        stream.close()
+    finally:
+        os.dup2(saved_fd, 1)
+        os.close(saved_fd)
+        sys.stdout = saved

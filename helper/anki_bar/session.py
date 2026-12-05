@@ -26,6 +26,7 @@ class Session:
         self.mappings: dict = {}
         self._answers = 0          # answers made here that may be undone
         self._answer_label = None  # Anki's undo label for an answer
+        self.pending_full: str | None = None  # "upload" | "both" while a full sync awaits a choice
 
     # ----- configuration -----
 
@@ -181,6 +182,9 @@ class Session:
         nt = card.note_type()
         mapping = self.mappings.get(nt["name"])
         template = card.template()
+        note_fields = set(card.note().keys())
+        if mapping and not all(f in note_fields for f in mapping.values()):
+            mapping = None  # e.g. a note type that arrived by sync after configure
         layout = render.roles(mapping, template["qfmt"], template["afmt"]) if mapping else None
         if layout is None:
             question = card.question()

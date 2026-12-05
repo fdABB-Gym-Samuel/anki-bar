@@ -30,6 +30,28 @@ Singleton {
     }
 
     readonly property var card: state ? state.card : null
+
+    // What to show instead of a card (tile and window).
+    readonly property string hint: {
+        if (!state) return "Starting…";
+        if (state.status === "error") return state.message || "Something went wrong";
+        if (card) return "";
+        if (state.status === "loggedOut" || state.status === "offline") return state.message;
+        const missing = state.activeDeck === null || (state.missingDecks || []).indexOf(state.activeDeck) >= 0;
+        if (missing) {
+            const name = (state.missingDecks || [])[0] || (settings && settings.decks ? settings.decks[0] : "your deck");
+            return "Import " + name + " in Anki and sync";
+        }
+        if (state.nextDueIn) return "Done for now · next in " + fmtDuration(state.nextDueIn);
+        return "Done for now";
+    }
+    onHintChanged: if (hint) console.info("anki-bar: hint " + hint)
+
+    function fmtDuration(s) {
+        if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m";
+        if (s < 86400) return Math.round(s / 3600) + "h";
+        return Math.round(s / 86400) + "d";
+    }
     readonly property string status: state ? state.status : "starting"
     readonly property int dueTotal: state ? state.due.new + state.due.learning + state.due.review : 0
     readonly property bool canGrade: revealed && card !== null && status !== "syncing"
@@ -114,7 +136,9 @@ Singleton {
 
     readonly property var _command: {
         const custom = Quickshell.env("ANKI_BAR_HELPER");
-        return custom ? custom.split(" ") : ["anki-bar", "serve"];
+        const cmd = custom ? custom.split(" ") : ["anki-bar", "serve"];
+        // Through sh, so a missing binary is an ordinary exit (127) and the restart runs.
+        return ["/bin/sh", "-c", "exec \"$0\" \"$@\""].concat(cmd);
     }
 
     function _start() {

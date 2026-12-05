@@ -65,9 +65,19 @@ def sync(col: Collection, session: Session) -> dict:
     if out.required == R.FULL_DOWNLOAD:
         _full(col, session, auth, out.server_media_usn, upload=False)
         return _result("ready")
-    if out.required == R.FULL_UPLOAD:
+    return _classify(col, session, auth, out)
+
+
+FULL_KIND = {R.FULL_UPLOAD: "upload", R.FULL_SYNC: "both"}
+
+
+def _classify(col: Collection, session: Session, auth: SyncAuth, out) -> dict:
+    """Result for a sync response that needs no automatic action (or a user choice)."""
+    kind = FULL_KIND.get(out.required)
+    session.pending_full = kind
+    if kind == "upload":
         return _result("fullSyncRequired", "AnkiWeb is empty; upload this collection?", "upload")
-    if out.required == R.FULL_SYNC:
+    if kind == "both":
         return _result("fullSyncRequired",
                        "This collection and AnkiWeb changed in ways that can't be merged; choose which to keep.",
                        "both")
@@ -81,7 +91,20 @@ def resolve_full(col: Collection, session: Session, direction: str) -> dict:
     auth = authmod.load()
     if auth is None:
         return _result("loggedOut", LOGIN_HINT)
-    _full(col, session, auth, None, upload=direction == "upload")
+    # Ask again first: the choice was made against what AnkiWeb looked like then.
+    seen = session.pending_full
+    out = col.sync_collection(auth, sync_media=False)
+    auth = _remember_endpoint(auth, out)
+    if out.required == R.FULL_DOWNLOAD:
+        _full(col, session, auth, out.server_media_usn, upload=False)
+        return _result("ready")
+    now = FULL_KIND.get(out.required)
+    if now is None or now != seen:
+        return _classify(col, session, auth, out)   # nothing to choose any more, or a new choice
+    if direction == "download" and now == "upload":
+        raise ValueError("AnkiWeb is empty; only upload is possible")
+    _full(col, session, auth, out.server_media_usn, upload=direction == "upload")
+    session.pending_full = None
     return _result("ready")
 
 
