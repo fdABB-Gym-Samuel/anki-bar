@@ -109,7 +109,10 @@ somewhere, Python 3.12+ and Anki's Python library 25.09 or newer.
 
 1. **Decks:** give a deck as `{ name; url; }` (as above) and the plugin downloads it once to
    `~/.local/share/anki-bar/decks/`, imports it after your first sync and syncs it to AnkiWeb,
-   so your phone gets it too. A link is never imported twice, even if you later delete the deck.
+   so your phone gets it too. Or give a file you have: `{ name; file = ./decks/hsk1.apkg; }`, or
+   let Nix download it with a pinned hash: `file = pkgs.fetchurl { url = "…"; hash = "sha256-…"; };`.
+   A link or file is never imported twice, even if you later delete the deck. `name` must be
+   the deck's name inside the file.
    A plain name means a deck you already have; import those once in Anki and sync. For
    Mandarin, the [HSKStory HSK 1 deck](https://hskstory.com/anki/hsk-1) (HSK 3.0, 2026 list,
    with word and sentence audio) works out of the box.
@@ -125,7 +128,7 @@ the pill is dimmed.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `decks` | (required) | Decks to study: a name, or `{ name; url; }` to have it downloaded and imported (https only). Pick the active one in the window; the choice is remembered without a rebuild. |
+| `decks` | (required) | Decks to study: a name, or `{ name; url; }` (https) or `{ name; file; }` (absolute path, e.g. a Nix path or `fetchurl`) to have it imported. Pick the active one in the window; the choice is remembered without a rebuild. |
 | `newPerDay` | unset | New cards per day. When set, each listed deck gets its own options preset `anki-bar: <deck>` with this limit, which syncs, so your phone follows it too. When unset, Anki's own setting applies. |
 | `syncIntervalMinutes` | `10` | How often to sync; `0` means only at startup and when the window closes. |
 | `autoplayAudio` | `true` | Play the word's audio when the answer is revealed (and front audio when a card appears in the window). |

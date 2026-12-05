@@ -8,7 +8,7 @@ from . import mappings
 @dataclass
 class Settings:
     decks: list[str] = field(default_factory=list)
-    deck_sources: dict[str, str] = field(default_factory=dict)  # deck name -> .apkg url
+    deck_sources: dict[str, str] = field(default_factory=dict)  # deck name -> .apkg url or absolute path
     new_per_day: int | None = None
     sync_interval_minutes: int = 10
     autoplay_audio: bool = True
@@ -36,15 +36,20 @@ def parse(raw: dict | None) -> tuple[Settings, list[str]]:
                 s.decks.append(entry)
             elif isinstance(entry, dict) and isinstance(entry.get("name"), str):
                 s.decks.append(entry["name"])
-                url = entry.get("url")
-                if not isinstance(url, str):
-                    errors.append(f"settings.decks: {entry['name']!r} needs a url (or give just the name)")
+                url, file = entry.get("url"), entry.get("file")
+                if isinstance(file, str) and url is None:
+                    if file.startswith("/"):
+                        s.deck_sources[entry["name"]] = file
+                    else:
+                        errors.append(f"settings.decks: {entry['name']!r}: file must be an absolute path")
+                elif not isinstance(url, str) or file is not None:
+                    errors.append(f"settings.decks: {entry['name']!r} needs either a url or a file (or give just the name)")
                 elif not _url_ok(url):
                     errors.append(f"settings.decks: {entry['name']!r}: url must start with https://")
                 else:
                     s.deck_sources[entry["name"]] = url
             else:
-                errors.append(f"settings.decks: {entry!r} is neither a deck name nor {{ name; url; }}")
+                errors.append(f"settings.decks: {entry!r} is neither a deck name nor {{ name; url | file; }}")
     if not s.decks:
         errors.append("settings.decks must list at least one deck")
 

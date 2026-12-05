@@ -160,7 +160,7 @@ due, day rollover, a new login.
 | `collection.anki2`, `collection.media/` | The helper's own collection (Anki's format). |
 | `auth.json` | `{"hkey", "endpoint"}`, mode 0600. Never the password. |
 | `state.json` | `{"activeDeck"}`, the deck picked in the UI. |
-| `decks/*.apkg`, `decks/imported.json` | Downloaded link decks and the urls already imported. |
+| `decks/*.apkg`, `decks/imported.json` | Downloaded link decks, and the urls/files already imported. |
 
 ## Sync policy (sync.py)
 
@@ -178,8 +178,10 @@ Each sync is `sync_collection(auth, sync_media=True)`, then a branch on Anki's `
 - **A user's full-sync choice is re-checked first:** `resolve_full` asks AnkiWeb again and
   only proceeds if the situation is the one the user saw. Otherwise it reports the new
   situation instead.
-- **Link decks:** after a successful sync, `decks.ensure` downloads and imports missing
-  link decks (never the same url twice) and the helper syncs again.
+- **Link and file decks:** after a successful sync, `decks.ensure` imports missing decks given
+  as `{ name; url }` (downloaded once, with its own User-Agent since some hosts refuse
+  Python's) or `{ name; file }` (an absolute path), never the same source twice, and the
+  helper syncs again.
 - **`newPerDay`:** each configured deck gets its own options preset, `anki-bar: <deck>`,
   cloned from its current one, with the limit set. It syncs like any option.
 

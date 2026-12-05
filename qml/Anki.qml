@@ -42,8 +42,8 @@ Singleton {
             const entries = settings && settings.decks ? settings.decks : [];
             const name = (state.missingDecks || [])[0] || deckName(entries[0]) || "your deck";
             const entry = entries.find(d => deckName(d) === name);
-            if (entry && entry.url)   // a link deck: the helper fetches it after the next sync
-                return state.message ? state.message : "Fetching " + name + "…";
+            if (entry && (entry.url || entry.file))   // the helper adds it after the next sync
+                return state.message ? state.message : "Adding " + name + "…";
             return "Import " + name + " in Anki and sync";
         }
         if (state.nextDueIn) return "Done for now · next in " + fmtDuration(state.nextDueIn);

@@ -1,4 +1,7 @@
-"""Decks given by a link: downloaded once, imported once, then synced like any deck."""
+"""Decks given by a link or a local file: imported once, then synced like any deck.
+
+A link is downloaded once into <data dir>/decks/; a file is imported from where it is.
+"""
 
 import json
 import os
@@ -34,13 +37,26 @@ def _record(url: str) -> None:
     os.replace(tmp, _dir() / "imported.json")
 
 
+USER_AGENT = "anki-bar/0.1 (Anki deck download)"   # some hosts refuse Python-urllib
+
+
+def _fetch(source: str):
+    """A local .apkg path as is; a url downloaded once into <data dir>/decks/."""
+    if source.startswith("/"):
+        if not os.path.isfile(source):
+            raise FileNotFoundError(f"no such file: {source}")
+        return source
+    return _download(source)
+
+
 def _download(url: str):
     name = PurePosixPath(urlparse(url).path).name or "deck.apkg"
     target = _dir() / name
     if target.is_file() and target.stat().st_size > 0:
         return target
     tmp = target.with_name(target.name + ".part")
-    with urllib.request.urlopen(url, timeout=60) as resp, open(tmp, "wb") as f:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as resp, open(tmp, "wb") as f:
         while chunk := resp.read(1 << 16):
             f.write(chunk)
     os.replace(tmp, target)
@@ -58,9 +74,9 @@ def ensure(col: Collection, session: Session) -> dict:
         if col.decks.id_for_name(name) is not None or url in done:
             continue
         try:
-            path = _download(url)
+            path = _fetch(url)
         except Exception as e:  # noqa: BLE001 - reported, retried at the next sync
-            errors.append(f"could not download {name} from {url}: {e}")
+            errors.append(f"could not get {name} from {url}: {e}")
             continue
         try:
             col.import_anki_package(ImportAnkiPackageRequest(

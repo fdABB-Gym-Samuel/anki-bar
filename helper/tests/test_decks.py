@@ -19,10 +19,15 @@ def deck_server(tmp_path):
     root.mkdir()
     shutil.copy(os.environ["ANKI_BAR_TEST_DECK"], root / "hsk1.apkg")
     hits = []
+    agents = []
 
     class Handler(http.server.SimpleHTTPRequestHandler):
         def do_GET(self):
             hits.append(self.path)
+            agents.append(self.headers.get("User-Agent", ""))
+            if self.headers.get("User-Agent", "").startswith("Python-urllib"):
+                self.send_error(403)  # like audio.hskstory.com
+                return
             super().do_GET()
 
         def log_message(self, *a):
@@ -114,5 +119,38 @@ def test_wrong_deck_name_is_reported(data_dir, deck_server):
         s = configured(col, [{"name": "Wrong Name", "url": f"{base}/hsk1.apkg"}])
         r = decks.ensure(col, s)
         assert r["imported"] == [] and "Wrong Name" in r["errors"][0]
+    finally:
+        col.close()
+
+
+def test_parse_file_entries(tmp_path):
+    f = tmp_path / "d.apkg"
+    f.write_bytes(b"x")
+    s, errors = settings.parse({"decks": [{"name": "B", "file": str(f)}, {"name": "C", "file": "/nope.apkg"},
+                                          {"name": "D", "file": "relative.apkg"}]})
+    assert s.decks == ["B", "C", "D"]
+    assert s.deck_sources == {"B": str(f), "C": "/nope.apkg"}
+    assert len(errors) == 1 and "D" in errors[0]
+
+
+def test_imports_local_file(data_dir):
+    from anki.collection import Collection
+    col = Collection(str(paths.collection_path()))
+    try:
+        s = configured(col, [{"name": DECK, "file": os.environ["ANKI_BAR_TEST_DECK"]}])
+        assert decks.ensure(col, s) == {"imported": [DECK], "errors": []}
+        assert len(col.find_notes("")) == 300
+        assert decks.ensure(col, s)["imported"] == []
+    finally:
+        col.close()
+
+
+def test_missing_local_file_is_reported(data_dir):
+    from anki.collection import Collection
+    col = Collection(str(paths.collection_path()))
+    try:
+        s = configured(col, [{"name": DECK, "file": "/nope/deck.apkg"}])
+        r = decks.ensure(col, s)
+        assert r["imported"] == [] and "/nope/deck.apkg" in r["errors"][0]
     finally:
         col.close()
