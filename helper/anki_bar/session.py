@@ -24,6 +24,8 @@ class Session:
         self.settings = Settings()
         self.errors: list[str] = []
         self.mappings: dict = {}
+        self._answers = 0          # answers made here that may be undone
+        self._answer_label = None  # Anki's undo label for an answer
 
     # ----- configuration -----
 
@@ -101,7 +103,9 @@ class Session:
         deck = self.active_deck()
         if deck is None:
             return None
-        self.col.decks.select(self.col.decks.id_for_name(deck))
+        did = self.col.decks.id_for_name(deck)
+        if self.col.decks.get_current_id() != did:
+            self.col.decks.select(did)
         return self.col.sched.get_queued_cards(fetch_limit=1)
 
     def answer(self, card_id: int, ease: int) -> None:
@@ -115,10 +119,15 @@ class Session:
         card.start_timer()
         self.col.sched.answer_card(
             self.col.sched.build_answer(card=card, states=top.states, rating=RATINGS[ease]))
+        self._answers += 1
+        self._answer_label = self.col.undo_status().undo
 
     def undo(self) -> bool:
-        if self.col.undo_status().undo:
+        """Undo the last answer made here, if it is still the newest undo step."""
+        top = self.col.undo_status().undo
+        if self._answers and top and top == self._answer_label:
             self.col.undo()
+            self._answers -= 1
             return True
         return False
 

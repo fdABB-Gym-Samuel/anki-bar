@@ -145,3 +145,17 @@ def test_unmapped_note_type_html(deck_col):
     assert card["mapped"] is False
     assert "<b>F</b>" in card["questionHtml"]
     assert "F" not in card["answerHtml"] and "B" in card["answerHtml"]
+
+
+def test_undo_only_undoes_answers(deck_col):
+    s = session_for(deck_col, {"decks": ["Default", DECK], "newPerDay": 3})
+    s.set_deck(DECK)
+    s.state()
+    assert s.undo() is False
+    top = s.state()["card"]["id"]
+    s.answer(top, 3)
+    s.set_deck("Default")
+    s.set_deck(DECK)
+    assert s.undo() is True
+    assert s.state()["card"]["id"] == top
+    assert s.undo() is False
