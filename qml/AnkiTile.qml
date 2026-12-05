@@ -58,6 +58,7 @@ Tile {
                 revealed: Anki.revealed
                 toneColors: !tile.settings || tile.settings.toneColors !== false
                 hideExampleReading: !tile.settings || tile.settings.hideExampleReading !== false
+                hideExampleMeaning: !tile.settings || tile.settings.hideExampleMeaning !== false
                 wordSize: Math.min(72, height * 0.5)
                 MouseArea {
                     anchors.fill: parent
@@ -67,9 +68,16 @@ Tile {
                 }
             }
 
+            IdleView {
+                anchors.fill: parent
+                visible: Anki.idle
+                settings: tile.settings
+                toneColors: !tile.settings || tile.settings.toneColors !== false
+            }
+
             Text {
                 anchors.fill: parent
-                visible: Anki.card === null
+                visible: Anki.card === null && !Anki.idle
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.Wrap

@@ -7,7 +7,7 @@ from anki_bar import paths, settings
 from anki_bar.session import Session, StaleCard
 
 STATE_KEYS = {"status", "message", "lastSync", "decks", "missingDecks", "activeDeck", "due",
-              "nextDueIn", "card", "unsyncedReviews", "configErrors", "fullSync", "allDecks", "limits"}
+              "nextDueIn", "card", "unsyncedReviews", "configErrors", "fullSync", "allDecks", "limits", "today"}
 
 
 def session_for(col, raw):
@@ -233,3 +233,32 @@ def test_all_decks_and_set_any_deck(deck_col):
     assert s.state()["activeDeck"] == "Other"
     with pytest.raises(ValueError):
         s.set_deck("Does not exist")
+
+
+def test_today_counts(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    assert s.state()["today"] == {"reviewed": 0, "learned": 0, "dueTomorrow": 0}
+    for ease in (4, 4):
+        s.answer(s.state()["card"]["id"], ease)
+    today = s.state()["today"]
+    assert today["reviewed"] == 2 and today["learned"] == 2
+
+
+def test_random_word_prefers_studied(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    any_word = s.random_word()
+    assert any_word is not None and any_word["word"] and any_word["meaning"]
+    first = s.state()["card"]["id"]
+    nid = deck_col.get_card(first).nid
+    s.answer(first, 4)
+    for _ in range(5):
+        assert s.random_word()["noteId"] == nid   # the only studied note
+
+
+def test_random_word_none_for_unmapped_or_empty(deck_col):
+    assert session_for(deck_col, {"decks": ["Nope"]}).random_word() is None
+    did = deck_col.decks.id("Plain")
+    note = deck_col.new_note(deck_col.models.by_name("Basic"))
+    note["Front"], note["Back"] = "F", "B"
+    deck_col.add_note(note, did)
+    assert session_for(deck_col, {"decks": ["Plain"]}).random_word() is None

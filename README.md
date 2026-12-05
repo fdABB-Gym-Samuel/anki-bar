@@ -143,6 +143,8 @@ the pill is dimmed.
 | `toneColors` | `true` | Colour pinyin and characters by tone after the reveal: 1 red, 2 peach, 3 green, 4 blue. |
 | `textScale` | `1.25` | Text size in the review window (1.0 = the smaller original size). |
 | `hideExampleReading` | `true` | Hide the example sentence's reading (pinyin) until you click the example. |
+| `hideExampleMeaning` | `true` | Hide the example sentence's translation too; one click on the example shows both. |
+| `idleTile` | `[ "stats" "word" ]` | What the tile and window show when nothing is due, in order: `"stats"` (reviewed today, learned, due tomorrow) and `"word"` (a word you've studied; click for another). `[ ]` leaves only the "Done for now" line. |
 | `mappings` | built-in | Which fields of a note type are the word, reading and so on (see below). |
 
 Problems with the settings (an unknown deck, a mapping naming a missing field) are logged by

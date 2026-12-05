@@ -17,15 +17,24 @@ Item {
     property real wordSize: 56          // largest size for the word; shrinks to fit
     property real textScale: 1.0        // multiplies every other text size
     property bool hideExampleReading: true
+    property bool hideExampleMeaning: true
     property bool selectable: false
 
     readonly property bool mapped: card !== null && card.mapped === true
     readonly property var roles: card === null ? [] : (mapped ? (revealed ? card.back : card.front) : [])
     function has(role) { return roles.indexOf(role) >= 0 && card[role] !== null && card[role] !== undefined; }
 
-    // The example's pinyin stays hidden until clicked (per card).
+    // The example's reading and translation stay hidden until it is clicked (per card).
     property bool exampleReadingShown: false
     onCardChanged: exampleReadingShown = false
+    readonly property bool showExampleReading: !hideExampleReading || exampleReadingShown
+    readonly property bool showExampleMeaning: !hideExampleMeaning || exampleReadingShown
+    readonly property string hiddenExampleLabel: {
+        const hidden = [];
+        if (has("exampleReading") && !showExampleReading) hidden.push("pinyin");
+        if (has("exampleMeaning") && !showExampleMeaning) hidden.push("translation");
+        return hidden.length ? "show " + hidden.join(" & ") : "";
+    }
 
     readonly property string cjkFont: "Noto Sans CJK SC"
     readonly property real readingSize: Math.round(20 * textScale)
@@ -145,7 +154,8 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
-                enabled: view.has("exampleReading") && view.hideExampleReading
+                enabled: (view.has("exampleReading") && view.hideExampleReading)
+                         || (view.has("exampleMeaning") && view.hideExampleMeaning)
                 cursorShape: Qt.PointingHandCursor
                 onClicked: view.exampleReadingShown = !view.exampleReadingShown
             }
@@ -166,19 +176,24 @@ Item {
                         font.pixelSize: view.exampleSize
                     }
                     Text {
+                        visible: view.hiddenExampleLabel !== ""
+                        text: view.hiddenExampleLabel
+                        color: Theme.overlay0
+                        font.family: Theme.font
+                        font.pixelSize: view.smallSize
+                    }
+                    Text {
                         Layout.fillWidth: true
-                        visible: view.has("exampleReading")
+                        visible: view.has("exampleReading") && view.showExampleReading
                         textFormat: Text.RichText
                         wrapMode: Text.Wrap
-                        text: !view.hideExampleReading || view.exampleReadingShown
-                              ? view.segmentsHtml(view.card ? view.card.exampleReading : null, " ", Theme.subtext1)
-                              : "<span style=\"color:" + Theme.overlay0 + "\">show pinyin</span>"
+                        text: view.segmentsHtml(view.card ? view.card.exampleReading : null, " ", Theme.subtext1)
                         font.family: Theme.font
                         font.pixelSize: view.smallSize
                     }
                     CardText {
                         Layout.fillWidth: true
-                        visible: view.has("exampleMeaning")
+                        visible: view.has("exampleMeaning") && view.showExampleMeaning
                         text: view.esc(view.card && view.card.exampleMeaning ? view.card.exampleMeaning : "")
                         color: Theme.subtext0
                         font.family: Theme.font

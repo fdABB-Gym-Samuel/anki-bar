@@ -279,3 +279,11 @@ def test_lookup_and_set_limits_commands(deck_col, monkeypatch):
     srv.handle(json.dumps({"id": 12, "cmd": "setLimits", "args": {"newPerDay": 3, "reviewsPerDay": 30}}))
     msgs = lines(out)
     assert msgs[0]["ok"] and msgs[1]["state"]["limits"]["newPerDay"] == 3
+
+
+def test_random_word_command(deck_col, monkeypatch):
+    srv, out = configured(deck_col, monkeypatch)
+    out.seek(0), out.truncate()
+    srv.handle(json.dumps({"id": 13, "cmd": "randomWord"}))
+    msgs = lines(out)
+    assert msgs[0]["ok"] and msgs[0]["result"]["word"] and len(msgs) == 1

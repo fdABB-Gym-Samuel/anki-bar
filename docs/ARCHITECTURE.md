@@ -27,6 +27,7 @@ and keys into **requests**. Only the helper touches the collection.
 | `qml/Anki.qml` | Singleton: starts/restarts the helper, sends requests, holds `state`, `revealed`, `windowOpen`, `hint`; plays audio. |
 | `qml/AnkiPill.qml`, `AnkiTile.qml`, `AnkiRoot.qml` | The bar item, dashboard tile and once-per-shell root (review window + IPC). |
 | `qml/CardView.qml` | Draws a card (mapped roles, or simplified HTML). Shared by tile and window. |
+| `qml/IdleView.qml` | What shows when nothing is due (`idleTile`: stats, a studied word). |
 | `qml/ReviewWindow.qml`, `GradeButtons.qml`, `DeckPicker.qml`, `FullSyncPanel.qml` | The review window and its parts. |
 | `helper/anki_bar/` | The helper: `__main__` (CLI), `serve`, `session`, `sync`, `auth`, `decks`, `render`, `mappings`, `settings`, `paths`. |
 | `helper/tests/` | pytest: unit tests and sync tests against a local `anki.syncserver`. |
@@ -88,6 +89,7 @@ event     {"event": "state", "state": { … }}
 | `resolveFullSync` | `{direction: "download" \| "upload"}` | `null` (accepted) | as `sync`; rejected unless a full sync is pending |
 | `lookup` | `{text, limit?}` | matches: `[{noteId, word, reading, meaning, audio, …}]` (exact word, then words containing the text, then words inside it) | – |
 | `setLimits` | `{newPerDay?, reviewsPerDay?}` for the active deck (its own preset) | `null` | state |
+| `randomWord` | – | a studied note of the active deck (any note if none studied yet), or `null` for decks without a mapping | – |
 
 - **No state before `configure`:** the helper sends nothing until it has been configured.
 - **Bad requests:** an unknown command, bad JSON or an unexpected error gets an `ok: false`
@@ -113,7 +115,8 @@ due, day rollover, a new login.
   "configErrors": ["…"],      // settings/mapping problems (non-fatal)
   "fullSync": null,           // "upload" | "both" while status is fullSyncRequired
   "allDecks": ["…"],          // every deck in the collection (the picker lists them after "decks")
-  "limits": {"newPerDay": 20, "reviewsPerDay": 200, "fromNix": false}   // active deck
+  "limits": {"newPerDay": 20, "reviewsPerDay": 200, "fromNix": false},  // active deck
+  "today": {"reviewed": 12, "learned": 48, "dueTomorrow": 9}            // active deck
 }
 ```
 

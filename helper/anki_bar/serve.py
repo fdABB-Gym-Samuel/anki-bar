@@ -130,6 +130,9 @@ class Server:
     def _cmd_lookup(self, args):
         return self.session.lookup(str(args.get("text", "")), int(args.get("limit", 8))), False
 
+    def _cmd_randomWord(self, args):
+        return self.session.random_word(), False
+
     def _cmd_setLimits(self, args):
         self.session.set_limits(args.get("newPerDay"), args.get("reviewsPerDay"))
         return None, True

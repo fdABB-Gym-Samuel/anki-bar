@@ -206,6 +206,7 @@ class Session:
             "fullSync": extra.get("fullSync"),
             "allDecks": self.all_decks(),
             "limits": self.limits(),
+            "today": self.today(),
         }
 
     def _next_due_in(self) -> int | None:
@@ -329,3 +330,47 @@ class Session:
         best = sorted(scored.values(), key=lambda r: r[0])[:limit]
         return [{"noteId": note.id, **self._roles_view(note, mapping, set(mapping))}
                 for _, note, mapping in best]
+
+    # ----- idle tile -----
+
+    def _deck_search(self) -> str | None:
+        deck = self.active_deck()
+        if deck is None:
+            return None
+        return '"deck:' + deck.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    def today(self) -> dict:
+        """Today's numbers for the active deck (shown when nothing is due)."""
+        search = self._deck_search()
+        if search is None:
+            return {"reviewed": 0, "learned": 0, "dueTomorrow": 0}
+        cids = self.col.find_cards(search)
+        if not cids:
+            return {"reviewed": 0, "learned": 0, "dueTomorrow": 0}
+        ids = ",".join(str(int(c)) for c in cids)
+        start_ms = (self.day_cutoff() - 86400) * 1000
+        return {
+            "reviewed": self.col.db.scalar(f"select count() from revlog where id > ? and cid in ({ids})", start_ms),
+            "learned": self.col.db.scalar(f"select count() from cards where type != 0 and id in ({ids})"),
+            "dueTomorrow": len(self.col.find_cards(f"{search} prop:due=1")),
+        }
+
+    def random_word(self) -> dict | None:
+        """A random word you've already studied in the active deck (any word if none yet),
+        drawn in the mapped style; None for decks without a field mapping."""
+        import random
+        search = self._deck_search()
+        if search is None:
+            return None
+        mapped = [n for n in self.mappings if self.col.models.by_name(n) is not None]
+        if not mapped:
+            return None
+        types = " or ".join('"note:' + n.replace('"', '\\"') + '"' for n in mapped)
+        for extra in ("-is:new", ""):
+            nids = self.col.find_notes(f"{search} ({types}) {extra}".strip())
+            if nids:
+                note = self.col.get_note(random.choice(nids))
+                mapping = self.mappings[note.note_type()["name"]]
+                if all(f in note.keys() for f in mapping.values()):
+                    return {"noteId": note.id, **self._roles_view(note, mapping, set(mapping))}
+        return None

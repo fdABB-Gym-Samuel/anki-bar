@@ -148,6 +148,7 @@ PanelWindow {
                     revealed: Anki.revealed
                     toneColors: !win.settings || win.settings.toneColors !== false
                     hideExampleReading: !win.settings || win.settings.hideExampleReading !== false
+                    hideExampleMeaning: !win.settings || win.settings.hideExampleMeaning !== false
                     textScale: win.textScale
                     selectable: true
                     wordSize: Math.round(96 * win.textScale)
@@ -158,9 +159,16 @@ PanelWindow {
                         onClicked: Anki.reveal()
                     }
                 }
+                IdleView {
+                    anchors.fill: parent
+                    visible: Anki.idle
+                    settings: win.settings
+                    textScale: win.textScale
+                    toneColors: !win.settings || win.settings.toneColors !== false
+                }
                 Text {
                     anchors.centerIn: parent
-                    visible: Anki.card === null
+                    visible: Anki.card === null && !Anki.idle
                     width: parent.width - 40
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
@@ -203,7 +211,7 @@ PanelWindow {
                 font.family: Theme.font
                 font.pixelSize: Math.round(12 * win.textScale)
                 text: (Anki.revealed ? "1–4 grade" : "space reveal")
-                      + " · u undo · d deck · r refresh · select text to look it up · esc close"
+                      + " · u undo · d deck · r refresh · esc close"
             }
         }
     }

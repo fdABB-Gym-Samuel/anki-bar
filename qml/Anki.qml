@@ -102,6 +102,23 @@ Singleton {
         revealed = false;
     }
 
+    // ----- nothing due: the idle view (settings.idleTile) -----
+
+    // True when there is simply nothing to review right now (not an error or setup state).
+    readonly property bool idle: !!state && card === null && state.activeDeck !== null
+        && ["ready", "syncing", "offline", "loggedOut"].indexOf(state.status) >= 0
+        && (state.missingDecks || []).indexOf(state.activeDeck) < 0
+    property var idleWord: null
+    onIdleChanged: if (idle && !idleWord) fetchIdleWord()
+
+    function fetchIdleWord() {
+        _send("randomWord", {}, (msg) => {
+            idleWord = msg.ok ? msg.result : null;
+            if (idleWord && idleWord.word)
+                console.info("anki-bar: idle word " + idleWord.word.map(s => s.text).join(""));
+        });
+    }
+
     // ----- lookup (selecting words), limits, deck picker -----
 
     property string lookupText: ""

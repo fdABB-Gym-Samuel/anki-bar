@@ -15,10 +15,14 @@ Rectangle {
     readonly property var limits: Anki.state ? Anki.state.limits : null
     property int newPerDay: 0
     property int reviewsPerDay: 0
+    property bool edited: false   // unsaved changes: don't overwrite them with incoming values
     function load() {
         if (limits) { newPerDay = limits.newPerDay; reviewsPerDay = limits.reviewsPerDay; }
     }
-    onVisibleChanged: if (visible) load()
+    // Follow the deck's current limits (a sync, another device, a deck switch) until edited.
+    onLimitsChanged: if (!edited) load()
+    onVisibleChanged: { edited = false; load(); }
+    Component.onCompleted: load()
 
     MouseArea { anchors.fill: parent }
 
@@ -65,9 +69,9 @@ Rectangle {
                color: Theme.subtext0; font.family: Theme.font; font.bold: true
                font.pixelSize: Math.round(14 * panel.textScale); elide: Text.ElideRight; Layout.fillWidth: true }
         Stepper { Layout.fillWidth: true; label: "New cards / day"; value: panel.newPerDay
-                  onChanged: (v) => panel.newPerDay = v }
+                  onChanged: (v) => { panel.newPerDay = v; panel.edited = true; } }
         Stepper { Layout.fillWidth: true; label: "Reviews / day"; value: panel.reviewsPerDay
-                  onChanged: (v) => panel.reviewsPerDay = v }
+                  onChanged: (v) => { panel.reviewsPerDay = v; panel.edited = true; } }
         Text {
             Layout.fillWidth: true
             visible: !!panel.limits && panel.limits.fromNix
@@ -85,7 +89,7 @@ Rectangle {
             Text { text: "save"; color: Theme.green; font.family: Theme.font; font.bold: true
                    font.pixelSize: Math.round(14 * panel.textScale)
                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
-                               onClicked: { Anki.setLimits(panel.newPerDay, panel.reviewsPerDay); panel.closed(); } } }
+                               onClicked: { Anki.setLimits(panel.newPerDay, panel.reviewsPerDay); panel.edited = false; panel.closed(); } } }
         }
     }
 }

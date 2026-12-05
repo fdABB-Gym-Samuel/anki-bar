@@ -119,4 +119,21 @@ expect_log "$out/ui/bar.log" 'anki-bar: state syncing' "refresh starts a sync"
 expect_log "$out/ui/bar.log" 'anki-bar: deck picker open' "D / pickDeck opens the deck picker"
 echo "inspect: $out/ui/bar.png (deck picker open)"
 
+
+# 10. Nothing due: the tile shows today's numbers and a word from the deck (idleTile).
+nix eval --json --impure --expr "
+  let f = builtins.getFlake \"$here\"; bar = f.inputs.catppuccin-bar.lib; d = bar.defaults;
+      sys = builtins.currentSystem;
+      tiles = map (t: if t.id == \"clock\" then { id = \"anki\"; col = 0; row = 0; w = 8; h = 4; } else t) d.dashboard.tiles;
+  in bar.mkRuntimeConfig {
+    bar = d.bar; dashboard = d.dashboard // { inherit tiles; };
+    plugins = [ { package = f.packages.\${sys}.default; settings = { decks = [ \"$DECK\" ]; newPerDay = 0; }; } ];
+  }" > "$out/config-done.json"
+fresh_data "$out/data-done"
+ANKI_BAR_DATA="$out/data-done" WAIT=7 \
+  "$qsbar/scripts/smoke.sh" dashboard "$out/done" "$out/config-done.json" >/dev/null || fail=1
+expect_log "$out/done/dashboard.log" 'anki-bar: idle word .+' "idle tile shows a word from the deck"
+echo "inspect: $out/done/dashboard.png (stats + a word in the tile)"
+if grep -q 'select text to look it up' "$here/qml/ReviewWindow.qml"; then bad "footer still mentions selecting"; else ok "footer hint trimmed"; fi
+
 exit $fail
