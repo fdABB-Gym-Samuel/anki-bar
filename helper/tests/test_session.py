@@ -7,7 +7,7 @@ from anki_bar import paths, settings
 from anki_bar.session import Session, StaleCard
 
 STATE_KEYS = {"status", "message", "lastSync", "decks", "missingDecks", "activeDeck", "due",
-              "nextDueIn", "card", "unsyncedReviews", "configErrors", "fullSync"}
+              "nextDueIn", "card", "unsyncedReviews", "configErrors", "fullSync", "allDecks", "limits"}
 
 
 def session_for(col, raw):
@@ -72,7 +72,9 @@ def test_set_deck_persists_and_falls_back(deck_col):
     assert json.loads(paths.state_path().read_text())["activeDeck"] == "Default"
     assert s.active_deck() == "Default"
     s2 = session_for(deck_col, {"decks": [DECK]})
-    assert s2.active_deck() == DECK
+    assert s2.active_deck() == "Default"            # any existing deck may be picked
+    paths.state_path().write_text(json.dumps({"activeDeck": "Gone"}))
+    assert s2.active_deck() == DECK                 # a deck that no longer exists falls back
     with pytest.raises(ValueError):
         s.set_deck("Nope")
 
@@ -172,3 +174,62 @@ def test_mapping_for_later_note_type_with_bad_field_falls_back(deck_col):
     deck_col.add_note(note, deck_col.decks.id("Plain"))
     card = s.state()["card"]
     assert card["mapped"] is False
+
+
+def _words(results):
+    return ["".join(s["text"] for s in r["word"]) for r in results]
+
+
+def test_lookup_exact_then_parts(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    words = _words(s.lookup("一下"))
+    assert words[0] == "一下"
+    assert {"一", "下"} <= set(words)
+    first = s.lookup("一下")[0]
+    assert first["meaning"] and first["reading"] and first["audio"].endswith(".mp3")
+
+
+def test_lookup_finds_words_containing_selection(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    words = _words(s.lookup("些"))
+    assert "一些" in words
+
+
+def test_lookup_no_match_and_limit(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    assert s.lookup("zzz") == []
+    assert s.lookup("  ") == []
+    assert len(s.lookup("一下", limit=2)) == 2
+
+
+def test_set_limits(deck_col):
+    s = session_for(deck_col, {"decks": [DECK]})
+    s.set_limits(5, 50)
+    conf = _deck_conf(deck_col, DECK)
+    assert conf["name"] == f"anki-bar: {DECK}"
+    assert (conf["new"]["perDay"], conf["rev"]["perDay"]) == (5, 50)
+    assert s.state()["limits"] == {"newPerDay": 5, "reviewsPerDay": 50, "fromNix": False}
+    s.set_limits(None, 60)
+    assert _deck_conf(deck_col, DECK)["new"]["perDay"] == 5
+    with pytest.raises(ValueError):
+        s.set_limits(-1, None)
+
+
+def test_limits_from_nix_flag(deck_col):
+    s = session_for(deck_col, {"decks": [DECK], "newPerDay": 7})
+    assert s.state()["limits"]["fromNix"] is True
+    assert s.state()["limits"]["newPerDay"] == 7
+
+
+def test_all_decks_and_set_any_deck(deck_col):
+    did = deck_col.decks.id("Other")
+    note = deck_col.new_note(deck_col.models.by_name("Basic"))
+    note["Front"], note["Back"] = "F", "B"
+    deck_col.add_note(note, did)
+    s = session_for(deck_col, {"decks": [DECK]})
+    st = s.state()
+    assert "Other" in st["allDecks"] and DECK in st["allDecks"]
+    s.set_deck("Other")
+    assert s.state()["activeDeck"] == "Other"
+    with pytest.raises(ValueError):
+        s.set_deck("Does not exist")

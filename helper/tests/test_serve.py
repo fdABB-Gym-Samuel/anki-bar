@@ -266,3 +266,16 @@ def test_link_decks_not_imported_when_logged_out(deck_col, monkeypatch):
     srv.handle(json.dumps({"id": 1, "cmd": "configure", "args": {"decks": [DECK]}}))
     srv.wait_sync()
     assert calls == []
+
+
+def test_lookup_and_set_limits_commands(deck_col, monkeypatch):
+    srv, out = configured(deck_col, monkeypatch)
+    out.seek(0), out.truncate()
+    srv.handle(json.dumps({"id": 11, "cmd": "lookup", "args": {"text": "一下"}}))
+    msgs = lines(out)
+    assert msgs[0]["id"] == 11 and msgs[0]["ok"] and len(msgs[0]["result"]) >= 1
+    assert len(msgs) == 1  # no state event for a lookup
+    out.seek(0), out.truncate()
+    srv.handle(json.dumps({"id": 12, "cmd": "setLimits", "args": {"newPerDay": 3, "reviewsPerDay": 30}}))
+    msgs = lines(out)
+    assert msgs[0]["ok"] and msgs[1]["state"]["limits"]["newPerDay"] == 3

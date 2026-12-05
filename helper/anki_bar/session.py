@@ -61,25 +61,65 @@ class Session:
     def _existing_decks(self) -> list[str]:
         return [d for d in self.settings.decks if self.col.decks.id_for_name(d) is not None]
 
+    def _own_preset(self, name: str) -> dict:
+        """The deck's own options preset `anki-bar: <deck>` (cloned from its current one).
+
+        Changing it never affects other decks that shared the old preset."""
+        did = self.col.decks.id_for_name(name)
+        current = self.col.decks.config_dict_for_deck_id(did)
+        preset_name = PRESET_PREFIX + name
+        preset = next((c for c in self.col.decks.all_config() if c["name"] == preset_name), None)
+        if preset is None:
+            cid = self.col.decks.add_config_returning_id(preset_name, clone_from=current)
+            preset = self.col.decks.get_config(cid)
+        if current["id"] != preset["id"]:
+            self.col.decks.set_config_id_for_deck_dict(self.col.decks.get(did), preset["id"])
+        return preset
+
+    def _set_limits_for(self, name: str, new_per_day: int | None, reviews_per_day: int | None) -> None:
+        preset = self._own_preset(name)
+        changed = False
+        if new_per_day is not None and preset["new"]["perDay"] != new_per_day:
+            preset["new"]["perDay"] = new_per_day
+            changed = True
+        if reviews_per_day is not None and preset["rev"]["perDay"] != reviews_per_day:
+            preset["rev"]["perDay"] = reviews_per_day
+            changed = True
+        if changed:
+            self.col.decks.update_config(preset)
+
     def apply_new_per_day(self) -> None:
         """Give each configured deck its own preset with the configured new-cards limit."""
         n = self.settings.new_per_day
         if n is None:
             return
         for name in self._existing_decks():
-            did = self.col.decks.id_for_name(name)
-            current = self.col.decks.config_dict_for_deck_id(did)
-            preset_name = PRESET_PREFIX + name
-            preset = next((c for c in self.col.decks.all_config() if c["name"] == preset_name), None)
-            if preset is None:
-                cid = self.col.decks.add_config_returning_id(preset_name, clone_from=current)
-                preset = self.col.decks.get_config(cid)
-            if preset["new"]["perDay"] != n:
-                preset["new"]["perDay"] = n
-                self.col.decks.update_config(preset)
-            if current["id"] != preset["id"]:
-                deck = self.col.decks.get(did)
-                self.col.decks.set_config_id_for_deck_dict(deck, preset["id"])
+            self._set_limits_for(name, n, None)
+
+    def set_limits(self, new_per_day: int | None, reviews_per_day: int | None) -> None:
+        """Daily limits for the active deck (from the review window). Synced like any option."""
+        for v in (new_per_day, reviews_per_day):
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 0 or v > 9999):
+                raise ValueError("limits must be whole numbers from 0 to 9999")
+        deck = self.active_deck()
+        if deck is None:
+            raise ValueError("no deck to set limits for")
+        self._set_limits_for(deck, new_per_day, reviews_per_day)
+
+    def limits(self) -> dict | None:
+        deck = self.active_deck()
+        if deck is None:
+            return None
+        conf = self.col.decks.config_dict_for_deck_id(self.col.decks.id_for_name(deck))
+        return {"newPerDay": conf["new"]["perDay"], "reviewsPerDay": conf["rev"]["perDay"],
+                "fromNix": self.settings.new_per_day is not None and deck in self.settings.decks}
+
+    def all_decks(self) -> list[str]:
+        """Every deck in the collection (the deck picker lists these after the configured ones)."""
+        names = sorted(d.name for d in self.col.decks.all_names_and_ids())
+        if "Default" in names and not self.col.find_cards('"deck:Default" -"deck:Default::*"'):
+            names.remove("Default")
+        return names
 
     # ----- active deck -----
 
@@ -92,13 +132,13 @@ class Session:
     def active_deck(self) -> str | None:
         existing = self._existing_decks()
         saved = self._saved_deck()
-        if saved in existing:
+        if saved is not None and self.col.decks.id_for_name(saved) is not None:
             return saved
         return existing[0] if existing else None
 
     def set_deck(self, name: str) -> None:
-        if name not in self._existing_decks():
-            raise ValueError(f"{name!r} is not one of the configured decks")
+        if self.col.decks.id_for_name(name) is None:
+            raise ValueError(f"there is no deck called {name!r}")
         tmp = paths.state_path().with_suffix(".tmp")
         tmp.write_text(json.dumps({"activeDeck": name}))
         os.replace(tmp, paths.state_path())
@@ -164,6 +204,8 @@ class Session:
             "unsyncedReviews": self.col.db.scalar("select count() from revlog where usn = -1"),
             "configErrors": list(self.errors),
             "fullSync": extra.get("fullSync"),
+            "allDecks": self.all_decks(),
+            "limits": self.limits(),
         }
 
     def _next_due_in(self) -> int | None:
@@ -202,8 +244,15 @@ class Session:
                 "audioAnswer": render.extract_audio(answer, media),
             }
         front, back = layout
-        note = card.note()
-        shown = set(front) | set(back)
+        return {
+            "id": card.id, "mapped": True, "intervals": intervals,
+            "front": front, "back": back,
+            **self._roles_view(card.note(), mapping, set(front) | set(back)),
+        }
+
+    def _roles_view(self, note, mapping: dict, shown: set) -> dict:
+        """The mapped roles of a note, ready to draw (roles not in `shown` are None)."""
+        media = self.col.media.dir()
 
         def field(role):
             return note[mapping[role]] if role in mapping and role in shown else None
@@ -234,8 +283,6 @@ class Session:
             return found[0] if found else None
 
         return {
-            "id": card.id, "mapped": True, "intervals": intervals,
-            "front": front, "back": back,
             "word": text_segments("word", "reading"),
             "reading": reading_segments("reading"),
             "meaning": text("meaning"),
@@ -245,3 +292,40 @@ class Session:
             "exampleMeaning": text("exampleMeaning"),
             "exampleAudio": audio("exampleAudio"),
         }
+
+    # ----- lookup -----
+
+    def lookup(self, text: str, limit: int = 8) -> list[dict]:
+        """Notes (of mapped note types) whose word matches a selection.
+
+        Order: the exact word, then words that contain the selection, then words the
+        selection contains, in the order they appear in it (longer first)."""
+        q = render.strip_html(text or "").strip()
+        if not q:
+            return []
+        scored = {}
+        for nt_name, mapping in self.mappings.items():
+            if "word" not in mapping or self.col.models.by_name(nt_name) is None:
+                continue
+            key_field = mapping.get("wordPlain") or mapping["word"]
+            escaped = nt_name.replace("\\", "\\\\").replace('"', '\\"')
+            for nid in self.col.find_notes(f'"note:{escaped}"'):
+                note = self.col.get_note(nid)
+                if not all(f in note.keys() for f in mapping.values()):
+                    continue
+                word = render.strip_html(note[key_field])
+                if not word:
+                    continue
+                if word == q:
+                    rank = (0, 0, 0)
+                elif q in word:
+                    rank = (1, len(word), 0)
+                elif word in q:
+                    rank = (2, q.find(word), -len(word))
+                else:
+                    continue
+                if word not in scored or rank < scored[word][0]:
+                    scored[word] = (rank, note, mapping)
+        best = sorted(scored.values(), key=lambda r: r[0])[:limit]
+        return [{"noteId": note.id, **self._roles_view(note, mapping, set(mapping))}
+                for _, note, mapping in best]

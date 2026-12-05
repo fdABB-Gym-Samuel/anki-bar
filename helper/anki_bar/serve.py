@@ -127,6 +127,13 @@ class Server:
         self.session.answer(int(args["cardId"]), int(args["ease"]))
         return None, True
 
+    def _cmd_lookup(self, args):
+        return self.session.lookup(str(args.get("text", "")), int(args.get("limit", 8))), False
+
+    def _cmd_setLimits(self, args):
+        self.session.set_limits(args.get("newPerDay"), args.get("reviewsPerDay"))
+        return None, True
+
     def _cmd_undo(self, args):
         return self.session.undo(), True
 
