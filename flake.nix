@@ -64,6 +64,14 @@
         '';
       });
 
+      # `nix run <this flake> -- login`
+      apps = forAllSystems ({ system, ... }: {
+        default = {
+          type = "app";
+          program = "${self.packages.${system}.helper}/bin/anki-bar";
+        };
+      });
+
       checks = forAllSystems ({ pkgs, ... }: {
         pytest = pkgs.runCommand "anki-bar-pytest" {
           nativeBuildInputs = [ (pythonFor pkgs (ps: [ ps.pytest ])) ];

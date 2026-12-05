@@ -1,0 +1,140 @@
+# anki-bar
+
+Anki reviews in the [Catppuccin Quickshell bar](https://github.com/fdABB-Gym-Samuel/qsbar),
+built for learning Mandarin but usable with any deck.
+
+- **Pill** in the top bar: `文 12`, the cards due today in the active deck. Its colour shows
+  the sync status. Click it to open the review window.
+- **Dashboard tile**: the next card. Click it to reveal the answer, then click
+  Again / Hard / Good / Easy.
+- **Review window**: a focused session. It opens from the pill or a keybind.
+  - Keys: <kbd>Space</kbd> reveals, <kbd>1</kbd>–<kbd>4</kbd> grade, <kbd>U</kbd> undoes,
+    <kbd>D</kbd> switches deck, <kbd>Esc</kbd> closes.
+  - It has a deck picker.
+- **Two-way AnkiWeb sync**: reviews done here count on your phone and in desktop Anki, and
+  the other way round. Syncs happen at startup, every 10 minutes and when the review
+  window closes. Reviews made offline are kept and sent later.
+- **Cards follow each deck's own design**: what's on the front and the back comes from the
+  card's template. Mapped decks are drawn in the bar's theme, with **tone-coloured** pinyin
+  and characters, which only appear after the reveal so they don't give the tones away.
+  Other decks show a simplified version of Anki's own card.
+
+The bar talks to a small Python helper (`anki-bar serve`) that uses Anki's own library and
+keeps its own copy of your collection, so it never touches desktop Anki's files.
+
+## Install
+
+In your flake:
+
+```nix
+inputs.anki-bar = {
+  url = "git+ssh://git@github.com/fdABB-Gym-Samuel/anki-bar";   # wherever you push it
+  inputs.catppuccin-bar.follows = "quickshell-bar";
+};
+```
+
+In home-manager, next to the bar:
+
+```nix
+{ inputs, pkgs, ... }:
+let system = pkgs.stdenv.hostPlatform.system; in
+{
+  programs.catppuccinBar = {
+    plugins = [{
+      package = inputs.anki-bar.packages.${system}.default;
+      settings = {
+        decks = [ "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory" ];
+        newPerDay = 20;
+      };
+    }];
+    bar.right = [ "cpu" "memory" "network" "bluetooth" "volume" "battery" "anki" ];
+    dashboard.tiles = [ /* …your tiles…, */ { id = "anki"; col = 0; row = 0; w = 8; h = 4; } ];
+  };
+
+  # For `anki-bar login`, and a font with Chinese characters:
+  home.packages = [ inputs.anki-bar.packages.${system}.helper pkgs.noto-fonts-cjk-sans ];
+
+  # Keybind for the review window (Hyprland):
+  wayland.windowManager.hyprland.settings.bind = [
+    "SUPER, A, exec, catppuccin-bar ipc call anki toggle"
+  ];
+}
+```
+
+The other keybind commands are `open`, `close`, `sync`, `reveal` and `answer <1-4>`, all
+called as `catppuccin-bar ipc call anki <command>`.
+
+## First-time setup
+
+1. **Get the deck into your AnkiWeb account.** Import it once in desktop Anki, AnkiDroid or
+   AnkiMobile, then sync. The plugin doesn't import decks. Until the deck is there, the
+   tile says "Import … in Anki and sync". For Mandarin, the
+   [HSKStory HSK 1 deck](https://hskstory.com/anki/hsk-1) (HSK 3.0, 2026 list, with word and
+   sentence audio) works out of the box.
+2. **Log in once:** `anki-bar login` (or `nix run <this flake> -- login`). It asks for your
+   AnkiWeb email and password and stores **only the sync key AnkiWeb returns**, never your
+   password, in `~/.local/share/anki-bar/auth.json` (mode 0600). This works while the bar
+   is running: the helper picks up the key within a minute and syncs.
+
+The first sync downloads your collection. Until you log in, everything works offline and
+the pill is dimmed.
+
+## Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `decks` | (required) | Deck names to study. Pick the active one in the window; the choice is remembered without a rebuild. |
+| `newPerDay` | unset | New cards per day. When set, each listed deck gets its own options preset `anki-bar: <deck>` with this limit, which syncs, so your phone follows it too. When unset, Anki's own setting applies. |
+| `syncIntervalMinutes` | `10` | How often to sync; `0` means only at startup and when the window closes. |
+| `autoplayAudio` | `true` | Play the word's audio when the answer is revealed (and front audio when a card appears in the window). |
+| `toneColors` | `true` | Colour pinyin and characters by tone after the reveal: 1 red, 2 peach, 3 green, 4 blue. |
+| `mappings` | built-in | Which fields of a note type are the word, reading and so on (see below). |
+
+Problems with the settings (an unknown deck, a mapping naming a missing field) are shown in
+the window and logged, never fatal.
+
+### Field mappings
+
+A mapping tells the plugin how to style a note type's fields. Where each field goes (front
+or back) still comes from the card's own template. Built in:
+
+```nix
+mappings."HSKStory HSK 1 Recognition v1" = {
+  word = "ToneHanzi"; wordPlain = "Hanzi";   # wordPlain: the same word without tone markup
+  reading = "TonePinyin"; meaning = "Meaning"; audio = "Audio";
+  example = "ExampleHanzi"; exampleReading = "ExamplePinyin";
+  exampleMeaning = "ExampleEnglish"; exampleAudio = "StoryTitle";
+};
+```
+
+For your own note types, give at least the fields its front uses. Every role is optional:
+`word reading meaning audio example exampleReading exampleMeaning exampleAudio`.
+
+- **Tones** come from `tone-N` / `toneN` span classes if the field has them. Otherwise
+  they're worked out from the pinyin (tone marks or numbers) and matched to the characters.
+- **Audio** may be `[sound:…]` or `<audio src=…>`.
+
+## Sync, and what is never done without asking
+
+Normal syncs merge both ways. Sometimes Anki needs a one-way sync, e.g. after a note type was
+edited on two devices, or when AnkiWeb is empty. The plugin then **does nothing until you
+choose** in the review window: download (replaces this copy; the panel says how many local
+reviews that loses) or upload (replaces AnkiWeb's). The one exception: a brand-new, empty
+local copy downloads automatically.
+
+Data lives in `~/.local/share/anki-bar/` (override with `ANKI_BAR_DATA`):
+
+- `collection.anki2` and its media;
+- `auth.json` (the sync key);
+- `state.json` (the active deck).
+
+## Development
+
+```sh
+nix develop
+pytest helper/tests          # helper: rendering, scheduling, sync against a local Anki sync server
+nix flake check              # the same, in the sandbox
+tests/smoke.sh /tmp/smoke    # the plugin inside the bar, headless (screenshots + log checks)
+```
+
+The tests use the HSKStory deck, fetched by hash. It is not stored in this repo.
