@@ -58,4 +58,31 @@ ANKI_BAR_HELPER=false ANKI_BAR_DATA="$out/data-down" WAIT=8 \
 n=$(count_log "$out/down/bar.log" 'anki-bar: helper exited, restarting in')
 if [ "$n" -ge 2 ]; then ok "helper restarts with backoff ($n attempts)"; else bad "helper restarts ($n attempts)"; fi
 
+
+# 3. The keybind command opens the review window.
+fresh_data "$out/data-open"
+ANKI_BAR_DATA="$out/data-open" WAIT=6 IPC="anki open" \
+  "$qsbar/scripts/smoke.sh" bar "$out/open" "$out/config.json" >/dev/null || fail=1
+expect_log "$out/open/bar.log" 'anki-bar: window open' "IPC open shows the review window"
+echo "inspect: $out/open/bar.png (centered review window with the card)"
+
+# 4. Reveal + grade through IPC: due total drops by one (Easy graduates a new card).
+fresh_data "$out/data-grade"
+ANKI_BAR_DATA="$out/data-grade" WAIT=6 \
+  HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal; sleep 0.5; qs -p '$qsbar' ipc call anki answer 4" \
+  "$qsbar/scripts/smoke.sh" dashboard "$out/grade" "$out/config.json" >/dev/null || fail=1
+first=$(grep -Eo 'anki-bar: due [0-9]+' "$out/grade/dashboard.log" | head -1 | grep -Eo '[0-9]+$')
+last=$(grep -Eo 'anki-bar: due [0-9]+' "$out/grade/dashboard.log" | tail -1 | grep -Eo '[0-9]+$')
+if [ -n "$first" ] && [ "$last" -eq $((first - 1)) ]; then ok "grading via IPC: due $first -> $last"
+else bad "grading via IPC: due ${first:-?} -> ${last:-?}"; fi
+echo "inspect: $out/grade/dashboard.png (window with the next card)"
+
+
+# 5. Revealed card in the window (by eye: tone colours, reading, meaning, example, grade buttons).
+fresh_data "$out/data-reveal"
+ANKI_BAR_DATA="$out/data-reveal" WAIT=6 \
+  HOOK="qs -p '$qsbar' ipc call anki answer 4 2>/dev/null; qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal" \
+  "$qsbar/scripts/smoke.sh" bar "$out/reveal" "$out/config.json" >/dev/null || fail=1
+echo "inspect: $out/reveal/bar.png (revealed card, tone-coloured, with grade buttons)"
+
 exit $fail

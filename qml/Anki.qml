@@ -17,6 +17,18 @@ Singleton {
     property var settings: null
     property string helperStatus: "stopped"   // stopped | starting | running | restarting
 
+    onWindowOpenChanged: {
+        console.info("anki-bar: window " + (windowOpen ? "open" : "closed"));
+        if (windowOpen) {
+            if (card && !revealed && settings && settings.autoplayAudio !== false) {
+                const a = frontAudio(card);
+                if (a.length) playAudio(a[0]);
+            }
+        } else if (helperStatus === "running") {
+            sync();   // closing a session sends its reviews
+        }
+    }
+
     readonly property var card: state ? state.card : null
     readonly property string status: state ? state.status : "starting"
     readonly property int dueTotal: state ? state.due.new + state.due.learning + state.due.review : 0

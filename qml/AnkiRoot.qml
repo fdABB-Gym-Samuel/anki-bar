@@ -1,12 +1,26 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 
-// Created once per shell: starts the helper even with no pill/tile placed.
-// (The review window and keybind commands are added in the next step.)
+// Created once per shell: starts the helper, owns the review window and the
+// keybind commands:  catppuccin-bar ipc call anki toggle
 Scope {
+    id: root
     required property var settings
     property string pluginId: ""
 
     Component.onCompleted: Anki.ensureStarted(settings)
     onSettingsChanged: Anki.ensureStarted(settings)
+
+    ReviewWindow { settings: root.settings }
+
+    IpcHandler {
+        target: "anki"
+        function toggle(): void { Anki.windowOpen = !Anki.windowOpen; }
+        function open(): void { Anki.windowOpen = true; }
+        function close(): void { Anki.windowOpen = false; }
+        function sync(): void { Anki.sync(); }
+        function reveal(): void { Anki.reveal(); }
+        function answer(ease: int): void { Anki.answer(ease); }
+    }
 }

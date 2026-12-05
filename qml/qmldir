@@ -4,3 +4,7 @@ AnkiPill 1.0 AnkiPill.qml
 AnkiTile 1.0 AnkiTile.qml
 AnkiRoot 1.0 AnkiRoot.qml
 CardView 1.0 CardView.qml
+ReviewWindow 1.0 ReviewWindow.qml
+DeckPicker 1.0 DeckPicker.qml
+FullSyncPanel 1.0 FullSyncPanel.qml
+GradeButtons 1.0 GradeButtons.qml
