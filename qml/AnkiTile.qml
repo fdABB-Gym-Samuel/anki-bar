@@ -57,6 +57,7 @@ Tile {
                 card: Anki.card
                 revealed: Anki.revealed
                 toneColors: !tile.settings || tile.settings.toneColors !== false
+                hideExampleReading: !tile.settings || tile.settings.hideExampleReading !== false
                 wordSize: Math.min(72, height * 0.5)
                 MouseArea {
                     anchors.fill: parent

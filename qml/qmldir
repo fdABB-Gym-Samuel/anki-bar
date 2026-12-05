@@ -8,3 +8,5 @@ ReviewWindow 1.0 ReviewWindow.qml
 DeckPicker 1.0 DeckPicker.qml
 FullSyncPanel 1.0 FullSyncPanel.qml
 GradeButtons 1.0 GradeButtons.qml
+LookupPopup 1.0 LookupPopup.qml
+LimitsPanel 1.0 LimitsPanel.qml

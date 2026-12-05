@@ -100,4 +100,23 @@ ANKI_BAR_DATA="$out/data-empty" WAIT=6 \
   "$qsbar/scripts/smoke.sh" dashboard "$out/empty" "$out/config.json" >/dev/null || fail=1
 expect_log "$out/empty/dashboard.log" 'anki-bar: hint .*run anki-bar login' "first run: hint says to log in"
 
+
+# 8. Lookup: a selection finds matching words (driven via IPC; mouse selection does the same).
+fresh_data "$out/data-lookup"
+ANKI_BAR_DATA="$out/data-lookup" WAIT=6 \
+  HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal; qs -p '$qsbar' ipc call anki lookup 一下" \
+  "$qsbar/scripts/smoke.sh" bar "$out/lookup" "$out/config.json" >/dev/null || fail=1
+expect_log "$out/lookup/bar.log" 'anki-bar: lookup "一下": [3-9] matches' "lookup finds the word and its parts"
+echo "inspect: $out/lookup/bar.png (lookup popup over the revealed card)"
+
+# 9. Deck picker (D), daily limits and refresh from the window.
+fresh_data "$out/data-ui"
+ANKI_BAR_DATA="$out/data-ui" WAIT=6 \
+  HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki limits 7 70; qs -p '$qsbar' ipc call anki sync; qs -p '$qsbar' ipc call anki pickDeck" \
+  "$qsbar/scripts/smoke.sh" bar "$out/ui" "$out/config.json" >/dev/null || fail=1
+expect_log "$out/ui/bar.log" 'anki-bar: limits 7/70' "limits set from the window"
+expect_log "$out/ui/bar.log" 'anki-bar: state syncing' "refresh starts a sync"
+expect_log "$out/ui/bar.log" 'anki-bar: deck picker open' "D / pickDeck opens the deck picker"
+echo "inspect: $out/ui/bar.png (deck picker open)"
+
 exit $fail

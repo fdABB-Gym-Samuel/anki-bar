@@ -9,8 +9,16 @@ built for learning Mandarin but usable with any deck.
   Again / Hard / Good / Easy.
 - **Review window**: a focused session. It opens from the pill or a keybind.
   - Keys: <kbd>Space</kbd> reveals, <kbd>1</kbd>–<kbd>4</kbd> grade, <kbd>U</kbd> undoes,
-    <kbd>D</kbd> switches deck, <kbd>Esc</kbd> closes.
-  - It has a deck picker.
+    <kbd>D</kbd> opens the deck picker (↑/↓, Enter), <kbd>R</kbd> syncs now, <kbd>Esc</kbd> closes.
+  - **Deck picker:** your configured decks first, then every other deck in your collection.
+  - **↻** syncs now (otherwise it syncs every 10 minutes, at startup and when the window closes).
+  - **⚙** sets this deck's new cards/day and reviews/day. They're saved in the deck's Anki
+    options, so your phone follows.
+  - **▶** plays the word, and the example sentence's own ▶ plays the sentence.
+  - **Look words up:** select text in the example sentence or meaning, and a popup lists the
+    matching words from your decks (the exact word, words containing it, and the words inside
+    it) with reading, meaning and ▶. "copy" puts the selection on the clipboard. It works for
+    any deck with a field mapping.
 - **Two-way AnkiWeb sync**: reviews done here count on your phone and in desktop Anki, and
   the other way round. Syncs happen at startup, every 10 minutes and when the review
   window closes. Reviews made offline are kept and sent later.
@@ -133,6 +141,8 @@ the pill is dimmed.
 | `syncIntervalMinutes` | `10` | How often to sync; `0` means only at startup and when the window closes. |
 | `autoplayAudio` | `true` | Play the word's audio when the answer is revealed (and front audio when a card appears in the window). |
 | `toneColors` | `true` | Colour pinyin and characters by tone after the reveal: 1 red, 2 peach, 3 green, 4 blue. |
+| `textScale` | `1.25` | Text size in the review window (1.0 = the smaller original size). |
+| `hideExampleReading` | `true` | Hide the example sentence's reading (pinyin) until you click the example. |
 | `mappings` | built-in | Which fields of a note type are the word, reading and so on (see below). |
 
 Problems with the settings (an unknown deck, a mapping naming a missing field) are logged by

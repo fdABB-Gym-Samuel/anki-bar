@@ -5,12 +5,16 @@ import QtQuick
 import QtQuick.Layouts
 import CatppuccinBar
 
-// A focused review session on the focused monitor. Keys: Space/Enter reveal,
-// 1–4 grade, U undo, D next deck, Esc close. Clicking outside closes it.
+// A focused review session on the focused monitor.
+// Keys: Space/Enter reveal · 1–4 grade · U undo · D deck picker · R refresh (sync) ·
+// Esc closes the popup/picker/panel, then the window. Clicking outside closes it.
+// Select text in the example or meaning to look it up in your decks.
 PanelWindow {
     id: win
 
     property var settings: null
+    readonly property real textScale: settings && typeof settings.textScale === "number" ? settings.textScale : 1.25
+    property bool limitsOpen: false
 
     visible: Anki.windowOpen
     screen: {
@@ -24,11 +28,25 @@ PanelWindow {
     WlrLayershell.namespace: "anki-bar"
     WlrLayershell.keyboardFocus: Anki.windowOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    function nextDeck() {
-        const decks = Anki.state ? Anki.state.decks : [];
-        if (decks.length < 2) return;
-        const i = decks.indexOf(Anki.state.activeDeck);
-        Anki.setDeck(decks[(i + 1) % decks.length]);
+    onVisibleChanged: {
+        if (visible) keys.forceActiveFocus();
+        else { limitsOpen = false; Anki.deckPickerOpen = false; Anki.clearLookup(); }
+    }
+
+    function closeTopmost() {
+        if (Anki.lookupText !== "") Anki.clearLookup();
+        else if (Anki.deckPickerOpen) Anki.deckPickerOpen = false;
+        else if (limitsOpen) limitsOpen = false;
+        else Anki.windowOpen = false;
+    }
+
+    component IconButton: Text {
+        signal clicked()
+        color: Theme.subtext0
+        font.family: Theme.font
+        font.pixelSize: Math.round(18 * win.textScale)
+        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
+                    onClicked: parent.clicked() }
     }
 
     // Backdrop: dim, click to close.
@@ -40,8 +58,8 @@ PanelWindow {
 
     Rectangle {
         id: card
-        width: 560
-        height: 440
+        width: Math.round(560 * win.textScale)
+        height: Math.round(440 * win.textScale)
         anchors.centerIn: parent
         radius: Theme.tileRadius
         color: Theme.base
@@ -54,11 +72,21 @@ PanelWindow {
             anchors.fill: parent
             focus: true
             Keys.onPressed: (e) => {
-                if (e.key === Qt.Key_Escape) Anki.windowOpen = false;
+                if (Anki.deckPickerOpen) {
+                    if (e.key === Qt.Key_Down || e.key === Qt.Key_J) picker.move(1);
+                    else if (e.key === Qt.Key_Up || e.key === Qt.Key_K) picker.move(-1);
+                    else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) picker.choose(picker.all[picker.highlighted]);
+                    else if (e.key === Qt.Key_Escape || e.key === Qt.Key_D) Anki.deckPickerOpen = false;
+                    else return;
+                    e.accepted = true;
+                    return;
+                }
+                if (e.key === Qt.Key_Escape) win.closeTopmost();
                 else if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) Anki.reveal();
                 else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_4) Anki.answer(e.key - Qt.Key_0);
                 else if (e.key === Qt.Key_U) Anki.undo();
-                else if (e.key === Qt.Key_D) win.nextDeck();
+                else if (e.key === Qt.Key_D) picker.open();
+                else if (e.key === Qt.Key_R) Anki.sync();
                 else return;
                 e.accepted = true;
             }
@@ -71,9 +99,9 @@ PanelWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: 12
                 z: 5
-                DeckPicker { Layout.fillWidth: true }
+                DeckPicker { id: picker; Layout.fillWidth: true; Layout.minimumWidth: 0; textScale: win.textScale }
                 Repeater {
                     model: Anki.state ? [[Anki.state.due.new, Theme.blue], [Anki.state.due.learning, Theme.red],
                                          [Anki.state.due.review, Theme.green]] : []
@@ -82,11 +110,14 @@ PanelWindow {
                         text: modelData[0]
                         color: modelData[1]
                         font.family: Theme.font
-                        font.pixelSize: Theme.fontSize
+                        font.pixelSize: Math.round(15 * win.textScale)
                         font.bold: true
                     }
                 }
-                Spinner { visible: Anki.status === "syncing"; running: visible; size: 14; color: Theme.sky }
+                Spinner { visible: Anki.status === "syncing"; running: visible; size: 16; color: Theme.sky }
+                IconButton { visible: Anki.status !== "syncing"; text: "↻"; onClicked: Anki.sync() }
+                IconButton { text: "⚙"; color: win.limitsOpen ? Theme.mauve : Theme.subtext0
+                             onClicked: win.limitsOpen = !win.limitsOpen }
             }
 
             Text {
@@ -95,7 +126,7 @@ PanelWindow {
                 wrapMode: Text.Wrap
                 color: Anki.status === "error" ? Theme.red : Theme.subtext0
                 font.family: Theme.font
-                font.pixelSize: Theme.fontSizeSmall
+                font.pixelSize: Math.round(13 * win.textScale)
                 text: !Anki.state ? "" : Anki.status === "loggedOut" || Anki.status === "offline"
                       || Anki.status === "error" ? Anki.state.message : ""
             }
@@ -116,7 +147,10 @@ PanelWindow {
                     card: Anki.card
                     revealed: Anki.revealed
                     toneColors: !win.settings || win.settings.toneColors !== false
-                    wordSize: 96
+                    hideExampleReading: !win.settings || win.settings.hideExampleReading !== false
+                    textScale: win.textScale
+                    selectable: true
+                    wordSize: Math.round(96 * win.textScale)
                     MouseArea {
                         anchors.fill: parent
                         enabled: !Anki.revealed
@@ -127,13 +161,31 @@ PanelWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: Anki.card === null
-                    color: Theme.subtext0
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontSizeLarge
                     width: parent.width - 40
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
+                    color: Theme.subtext0
+                    font.family: Theme.font
+                    font.pixelSize: Math.round(17 * win.textScale)
                     text: Anki.hint
+                }
+
+                LookupPopup {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    z: 20
+                    textScale: win.textScale
+                    toneColors: !win.settings || win.settings.toneColors !== false
+                }
+                LimitsPanel {
+                    visible: win.limitsOpen
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    width: Math.min(parent.width, Math.round(420 * win.textScale))
+                    z: 30
+                    textScale: win.textScale
+                    onClosed: win.limitsOpen = false
                 }
             }
 
@@ -144,15 +196,15 @@ PanelWindow {
             }
 
             Text {
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
                 color: Theme.overlay0
                 font.family: Theme.font
-                font.pixelSize: 11
-                text: Anki.revealed ? "1–4 grade · u undo · d deck · esc close"
-                                    : "space reveal · u undo · d deck · esc close"
+                font.pixelSize: Math.round(12 * win.textScale)
+                text: (Anki.revealed ? "1–4 grade" : "space reveal")
+                      + " · u undo · d deck · r refresh · select text to look it up · esc close"
             }
         }
     }
-
-    onVisibleChanged: if (visible) keys.forceActiveFocus()
 }

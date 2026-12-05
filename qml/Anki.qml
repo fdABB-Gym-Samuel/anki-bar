@@ -70,8 +70,12 @@ Singleton {
     property var _queue: []
     property int _backoff: 1
 
-    function _send(cmd, args) {
-        const line = JSON.stringify({ id: _nextId++, cmd: cmd, args: args || {} });
+    property var _callbacks: ({})
+
+    function _send(cmd, args, onReply) {
+        const id = _nextId++;
+        if (onReply) _callbacks[id] = onReply;
+        const line = JSON.stringify({ id: id, cmd: cmd, args: args || {} });
         if (proc.running) proc.write(line + "\n");
         else _queue.push(line);
     }
@@ -96,6 +100,30 @@ Singleton {
         if (!canGrade || ease < 1 || ease > 4) return;
         _send("answer", { cardId: card.id, ease: ease });
         revealed = false;
+    }
+
+    // ----- lookup (selecting words), limits, deck picker -----
+
+    property string lookupText: ""
+    property var lookupResults: []
+    property bool deckPickerOpen: false
+    onDeckPickerOpenChanged: if (deckPickerOpen) console.info("anki-bar: deck picker open")
+
+    function lookup(text) {
+        const t = String(text || "").trim();
+        if (!t) { clearLookup(); return; }
+        lookupText = t;
+        _send("lookup", { text: t }, (msg) => {
+            if (t !== lookupText) return;   // a newer selection won
+            lookupResults = msg.ok ? msg.result : [];
+            console.info("anki-bar: lookup \"" + t + "\": " + lookupResults.length + " matches");
+        });
+    }
+    function clearLookup() { lookupText = ""; lookupResults = []; }
+
+    function setLimits(newPerDay, reviewsPerDay) {
+        console.info("anki-bar: limits " + newPerDay + "/" + reviewsPerDay);
+        _send("setLimits", { newPerDay: newPerDay, reviewsPerDay: reviewsPerDay });
     }
 
     function undo() { _send("undo"); revealed = false; }
@@ -168,12 +196,18 @@ Singleton {
             console.info("anki-bar: due " + dueTotal);
             if (!card || card.id !== oldId) {
                 revealed = false;
+                clearLookup();
                 if (windowOpen && card && settings && settings.autoplayAudio !== false) {
                     const a = frontAudio(card);
                     if (a.length) playAudio(a[0]);
                 }
             }
-        } else if (msg.ok === false) {
+        } else if (msg.id !== undefined && _callbacks[msg.id]) {
+            const cb = _callbacks[msg.id];
+            delete _callbacks[msg.id];
+            cb(msg);
+        }
+        if (msg.ok === false) {
             console.warn("anki-bar: request " + msg.id + " failed: " + msg.error);
         }
     }

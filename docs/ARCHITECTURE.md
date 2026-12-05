@@ -50,7 +50,8 @@ README, "Writing a plugin".
   reload of the bar's dev config).
 - **Keybind commands** (`IpcHandler { target: "anki" }`, called as
   `catppuccin-bar ipc call anki <fn>`, or `qs -p <bar> ipc call …`): `toggle()`, `open()`,
-  `close()`, `sync()`, `reveal()`, `answer(ease: int)`.
+  `close()`, `sync()`, `reveal()`, `answer(ease: int)`, `lookup(text: string)`,
+  `limits(newPerDay: int, reviewsPerDay: int)`, `pickDeck()`.
 
 ## The helper
 
@@ -80,11 +81,13 @@ event     {"event": "state", "state": { … }}
 | cmd | args | result | then |
 |---|---|---|---|
 | `configure` | the plugin settings | `null` | state; on the first call, the startup sync |
-| `setDeck` | `{name}` (a configured, existing deck) | `null` | state |
+| `setDeck` | `{name}` (any deck in the collection) | `null` | state |
 | `answer` | `{cardId, ease}` (ease 1–4 = Again/Hard/Good/Easy) | `null`, or error `"stale card"` if `cardId` is no longer the next card | state |
 | `undo` | – | `true` if it undid an answer made here | state |
 | `sync` | – | `null` (accepted) | `syncing` state, then the result state |
 | `resolveFullSync` | `{direction: "download" \| "upload"}` | `null` (accepted) | as `sync`; rejected unless a full sync is pending |
+| `lookup` | `{text, limit?}` | matches: `[{noteId, word, reading, meaning, audio, …}]` (exact word, then words containing the text, then words inside it) | – |
+| `setLimits` | `{newPerDay?, reviewsPerDay?}` for the active deck (its own preset) | `null` | state |
 
 - **No state before `configure`:** the helper sends nothing until it has been configured.
 - **Bad requests:** an unknown command, bad JSON or an unexpected error gets an `ok: false`
@@ -108,7 +111,9 @@ due, day rollover, a new login.
   "card": null | {…},         // the next card, see below
   "unsyncedReviews": 0,       // reviews not yet sent to AnkiWeb
   "configErrors": ["…"],      // settings/mapping problems (non-fatal)
-  "fullSync": null            // "upload" | "both" while status is fullSyncRequired
+  "fullSync": null,           // "upload" | "both" while status is fullSyncRequired
+  "allDecks": ["…"],          // every deck in the collection (the picker lists them after "decks")
+  "limits": {"newPerDay": 20, "reviewsPerDay": 200, "fromNix": false}   // active deck
 }
 ```
 
