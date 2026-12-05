@@ -67,6 +67,44 @@ let system = pkgs.stdenv.hostPlatform.system; in
 The other keybind commands are `open`, `close`, `sync`, `reveal` and `answer <1-4>`, all
 called as `catppuccin-bar ipc call anki <command>`.
 
+## Install without Nix
+
+You need [Quickshell](https://quickshell.outfoxxed.me) 0.3+, the Catppuccin bar checked out
+somewhere, Python 3.12+ and Anki's Python library 25.09 or newer.
+
+1. **The helper.** Install Anki's library (`pip install --user anki`) and clone this repo.
+   `bin/anki-bar` runs the helper from the checkout. Put it on your `PATH` (e.g.
+   `ln -s ~/src/anki-bar/bin/anki-bar ~/.local/bin/`), or set `ANKI_BAR_HELPER="/path/to/anki-bar serve"`
+   for the bar. If `python3` isn't the Python that has `anki`, set `ANKI_BAR_PYTHON`.
+   Check it with `anki-bar login --help`.
+2. **The plugin in the bar.** The bar reads its layout from the JSON file named by
+   `CATPPUCCIN_BAR_CONFIG`, or from `dev-config.json` next to its `shell.qml`. Add the plugin
+   there with absolute paths to this repo's `qml/` files:
+
+   ```json
+   {
+     "bar": { "right": ["cpu", "memory", "network", "volume", "battery", "anki"] },
+     "dashboard": { "tiles": [ { "id": "anki", "col": 0, "row": 0, "w": 8, "h": 4 } ] },
+     "plugins": [{
+       "id": "anki",
+       "barItems": { "default": "/home/you/src/anki-bar/qml/AnkiPill.qml" },
+       "tiles":    { "default": "/home/you/src/anki-bar/qml/AnkiTile.qml" },
+       "root": "/home/you/src/anki-bar/qml/AnkiRoot.qml",
+       "settings": {
+         "decks": [{ "name": "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory",
+                     "url": "https://audio.hskstory.com/downloads/anki/hskstory-hsk1-anki-v11.apkg" }]
+       }
+     }]
+   }
+   ```
+
+   A `dashboard.tiles` list replaces the default tiles, so list all of them; see the bar's
+   `defaults.json`. Without Nix nothing checks this file, so overlapping tiles or wrong
+   names are only logged.
+3. **Run the bar** with its module on the import path:
+   `QML_IMPORT_PATH=/path/to/qsbar qs -p /path/to/qsbar`. Plugin audio uses `pw-play`
+   (PipeWire); `mpv` works as a fallback. Install a CJK font such as Noto Sans CJK.
+
 ## First-time setup
 
 1. **Decks:** give a deck as `{ name; url; }` (as above) and the plugin downloads it once to
@@ -94,8 +132,8 @@ the pill is dimmed.
 | `toneColors` | `true` | Colour pinyin and characters by tone after the reveal: 1 red, 2 peach, 3 green, 4 blue. |
 | `mappings` | built-in | Which fields of a note type are the word, reading and so on (see below). |
 
-Problems with the settings (an unknown deck, a mapping naming a missing field) are shown in
-the window and logged, never fatal.
+Problems with the settings (an unknown deck, a mapping naming a missing field) are logged by
+the bar (`anki-bar helper: …`) and never fatal.
 
 ### Field mappings
 
@@ -133,6 +171,9 @@ Data lives in `~/.local/share/anki-bar/` (override with `ANKI_BAR_DATA`):
 - `state.json` (the active deck).
 
 ## Development
+
+For how it works inside (protocol, state, sync rules, where to change what), see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```sh
 nix develop
