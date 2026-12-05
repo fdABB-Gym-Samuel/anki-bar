@@ -26,6 +26,37 @@
     in
     {
       packages = forAllSystems ({ pkgs, ... }: rec {
+        # The bar plugin: add it to programs.catppuccinBar.plugins.
+        default = catppuccin-bar.lib.mkPlugin pkgs {
+          pname = "anki-bar";
+          version = "0.1.0";
+          src = ./qml;
+          id = "anki";
+          qmlModule = "AnkiBar";
+          barItems.default = "AnkiPill.qml";
+          tiles.default = "AnkiTile.qml";
+          root = "AnkiRoot.qml";
+          runtimeInputs = [ helper pkgs.pipewire ];
+        };
+
+        # Tests: a data dir whose collection already holds the HSKStory deck.
+        seeded-data = pkgs.runCommand "anki-bar-seeded-data" {
+          nativeBuildInputs = [ (pythonFor pkgs (_: [ ])) ];
+        } ''
+          export HOME=$TMPDIR
+          mkdir -p $out
+          PYTHONPATH=${pythonPathFor pkgs} python3 - <<'PY'
+          import os
+          from anki.collection import Collection, ImportAnkiPackageRequest
+          from anki.import_export_pb2 import ImportAnkiPackageOptions
+          col = Collection(os.environ["out"] + "/collection.anki2")
+          col.import_anki_package(ImportAnkiPackageRequest(
+              package_path="${testDeckFor pkgs}",
+              options=ImportAnkiPackageOptions(with_scheduling=False)))
+          col.close()
+          PY
+        '';
+
         # `anki-bar login|serve`
         helper = pkgs.writeShellScriptBin "anki-bar" ''
           export PYTHONPATH=${pythonPathFor pkgs}:${./helper}''${PYTHONPATH:+:$PYTHONPATH}
@@ -48,8 +79,19 @@
 
       devShells = forAllSystems ({ pkgs, ... }: {
         default = pkgs.mkShell {
-          packages = [ (pythonFor pkgs (ps: [ ps.pytest ])) ];
+          packages = [
+            (pythonFor pkgs (ps: [ ps.pytest ]))
+            # tests/smoke.sh: qsbar's headless harness
+            pkgs.quickshell
+            pkgs.sway
+            pkgs.grim
+            pkgs.imagemagick
+          ];
           ANKI_BAR_TEST_DECK = testDeckFor pkgs;
+          # Glyphs + CJK characters for headless screenshots.
+          FONTCONFIG_FILE = pkgs.makeFontsConf {
+            fontDirectories = [ pkgs.nerd-fonts.jetbrains-mono pkgs.noto-fonts-cjk-sans ];
+          };
           shellHook = ''
             export PYTHONPATH=${pythonPathFor pkgs}:$PWD/helper''${PYTHONPATH:+:$PYTHONPATH}
           '';

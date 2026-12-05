@@ -1,0 +1,6 @@
+module AnkiBar
+singleton Anki 1.0 Anki.qml
+AnkiPill 1.0 AnkiPill.qml
+AnkiTile 1.0 AnkiTile.qml
+AnkiRoot 1.0 AnkiRoot.qml
+CardView 1.0 CardView.qml

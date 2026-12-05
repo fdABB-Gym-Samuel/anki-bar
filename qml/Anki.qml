@@ -1,0 +1,172 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+// Shared state for every pill, tile and window: runs the `anki-bar serve`
+// helper, sends it requests and keeps the latest state it reports.
+Singleton {
+    id: anki
+
+    // Latest helper state (see the design doc's "State"), or null before the first.
+    property var state: null
+    // Whether the current card's answer is shown (shared by tile and window).
+    property bool revealed: false
+    property bool windowOpen: false
+    property var settings: null
+    property string helperStatus: "stopped"   // stopped | starting | running | restarting
+
+    readonly property var card: state ? state.card : null
+    readonly property string status: state ? state.status : "starting"
+    readonly property int dueTotal: state ? state.due.new + state.due.learning + state.due.review : 0
+    readonly property bool canGrade: revealed && card !== null && status !== "syncing"
+
+    // ----- requests -----
+
+    property int _nextId: 1
+    property var _queue: []
+    property int _backoff: 1
+
+    function _send(cmd, args) {
+        const line = JSON.stringify({ id: _nextId++, cmd: cmd, args: args || {} });
+        if (proc.running) proc.write(line + "\n");
+        else _queue.push(line);
+    }
+
+    function ensureStarted(newSettings) {
+        if (!newSettings) return;
+        const changed = JSON.stringify(newSettings) !== JSON.stringify(settings);
+        settings = newSettings;
+        if (helperStatus === "stopped") _start();
+        else if (changed) _send("configure", settings);
+    }
+
+    function reveal() {
+        if (!card || revealed) return;
+        revealed = true;
+        if (settings && settings.autoplayAudio !== false) {
+            for (const path of _backAudio(card)) { playAudio(path); break; }
+        }
+    }
+
+    function answer(ease) {
+        if (!canGrade || ease < 1 || ease > 4) return;
+        _send("answer", { cardId: card.id, ease: ease });
+        revealed = false;
+    }
+
+    function undo() { _send("undo"); revealed = false; }
+    function setDeck(name) { _send("setDeck", { name: name }); revealed = false; }
+    function sync() { _send("sync"); }
+    function resolveFullSync(direction) { _send("resolveFullSync", { direction: direction }); }
+
+    // Audio on the front of `c` (played when a card appears in the review window).
+    function frontAudio(c) {
+        if (!c) return [];
+        if (!c.mapped) return c.audioQuestion || [];
+        const out = [];
+        if (c.front.indexOf("audio") >= 0 && c.audio) out.push(c.audio);
+        if (c.front.indexOf("exampleAudio") >= 0 && c.exampleAudio) out.push(c.exampleAudio);
+        return out;
+    }
+
+    // Audio that appears only once the answer is shown.
+    function _backAudio(c) {
+        if (!c.mapped) return c.audioAnswer || [];
+        const out = [];
+        if (c.back.indexOf("audio") >= 0 && c.front.indexOf("audio") < 0 && c.audio) out.push(c.audio);
+        return out;
+    }
+
+    function playAudio(path) {
+        if (!path) return;
+        const p = player.createObject(anki, { path: path });
+        p.running = true;
+    }
+
+    Component {
+        id: player
+        Process {
+            property string path
+            property bool fallback: false
+            command: fallback ? ["mpv", "--no-video", "--really-quiet", path] : ["pw-play", path]
+            onExited: (code) => {
+                if (code !== 0 && !fallback) { fallback = true; running = true; }
+                else destroy();
+            }
+        }
+    }
+
+    // ----- helper process -----
+
+    readonly property var _command: {
+        const custom = Quickshell.env("ANKI_BAR_HELPER");
+        return custom ? custom.split(" ") : ["anki-bar", "serve"];
+    }
+
+    function _start() {
+        helperStatus = helperStatus === "stopped" ? "starting" : "restarting";
+        proc.running = true;
+    }
+
+    function _handle(line) {
+        let msg;
+        try { msg = JSON.parse(line); } catch (e) {
+            console.warn("anki-bar: unreadable helper output: " + line);
+            return;
+        }
+        if (msg.event === "state") {
+            const oldId = card ? card.id : null;
+            state = msg.state;
+            _backoff = 1;
+            console.info("anki-bar: state " + state.status);
+            console.info("anki-bar: due " + dueTotal);
+            if (!card || card.id !== oldId) {
+                revealed = false;
+                if (windowOpen && card && settings && settings.autoplayAudio !== false) {
+                    const a = frontAudio(card);
+                    if (a.length) playAudio(a[0]);
+                }
+            }
+        } else if (msg.ok === false) {
+            console.warn("anki-bar: request " + msg.id + " failed: " + msg.error);
+        }
+    }
+
+    Process {
+        id: proc
+        command: anki._command
+        stdinEnabled: true
+        stdout: SplitParser { onRead: (line) => anki._handle(line) }
+        stderr: SplitParser { onRead: (line) => console.info("anki-bar helper: " + line) }
+
+        onRunningChanged: {
+            if (!running) return;
+            anki.helperStatus = "running";
+            anki._send("configure", anki.settings);
+            const pending = anki._queue;
+            anki._queue = [];
+            for (const line of pending) write(line + "\n");
+        }
+
+        onExited: (code) => {
+            const wait = anki._backoff;
+            anki._backoff = Math.min(60, anki._backoff * 2);
+            anki.helperStatus = "restarting";
+            anki.state = Object.assign({}, anki.state || {
+                due: { new: 0, learning: 0, review: 0 }, card: null, decks: [], missingDecks: [],
+                configErrors: [], unsyncedReviews: 0
+            }, { status: "error", message: "helper not running", card: null });
+            console.warn("anki-bar: helper exited, restarting in " + wait + "s");
+            restart.interval = wait * 1000;
+            restart.start();
+        }
+    }
+
+    Timer {
+        id: restart
+        repeat: false
+        onTriggered: anki._start()
+    }
+}
