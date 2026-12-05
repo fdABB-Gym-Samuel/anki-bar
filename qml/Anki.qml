@@ -39,13 +39,21 @@ Singleton {
         if (state.status === "loggedOut" || state.status === "offline") return state.message;
         const missing = state.activeDeck === null || (state.missingDecks || []).indexOf(state.activeDeck) >= 0;
         if (missing) {
-            const name = (state.missingDecks || [])[0] || (settings && settings.decks ? settings.decks[0] : "your deck");
+            const entries = settings && settings.decks ? settings.decks : [];
+            const name = (state.missingDecks || [])[0] || deckName(entries[0]) || "your deck";
+            const entry = entries.find(d => deckName(d) === name);
+            if (entry && entry.url)   // a link deck: the helper fetches it after the next sync
+                return state.message ? state.message : "Fetching " + name + "…";
             return "Import " + name + " in Anki and sync";
         }
         if (state.nextDueIn) return "Done for now · next in " + fmtDuration(state.nextDueIn);
         return "Done for now";
     }
     onHintChanged: if (hint) console.info("anki-bar: hint " + hint)
+
+    function deckName(entry) {
+        return typeof entry === "string" ? entry : (entry && entry.name ? entry.name : "");
+    }
 
     function fmtDuration(s) {
         if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m";

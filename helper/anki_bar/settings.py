@@ -8,11 +8,19 @@ from . import mappings
 @dataclass
 class Settings:
     decks: list[str] = field(default_factory=list)
+    deck_sources: dict[str, str] = field(default_factory=dict)  # deck name -> .apkg url
     new_per_day: int | None = None
     sync_interval_minutes: int = 10
     autoplay_audio: bool = True
     tone_colors: bool = True
     mappings: dict = field(default_factory=lambda: mappings.merged(None))
+
+
+def _url_ok(url: str) -> bool:
+    """https anywhere; plain http only for this machine (tests)."""
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    return u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost"))
 
 
 def parse(raw: dict | None) -> tuple[Settings, list[str]]:
@@ -22,9 +30,22 @@ def parse(raw: dict | None) -> tuple[Settings, list[str]]:
     errors: list[str] = []
 
     decks = raw.get("decks")
-    if isinstance(decks, list) and decks and all(isinstance(d, str) for d in decks):
-        s.decks = list(decks)
-    else:
+    if isinstance(decks, list):
+        for entry in decks:
+            if isinstance(entry, str):
+                s.decks.append(entry)
+            elif isinstance(entry, dict) and isinstance(entry.get("name"), str):
+                s.decks.append(entry["name"])
+                url = entry.get("url")
+                if not isinstance(url, str):
+                    errors.append(f"settings.decks: {entry['name']!r} needs a url (or give just the name)")
+                elif not _url_ok(url):
+                    errors.append(f"settings.decks: {entry['name']!r}: url must start with https://")
+                else:
+                    s.deck_sources[entry["name"]] = url
+            else:
+                errors.append(f"settings.decks: {entry!r} is neither a deck name nor {{ name; url; }}")
+    if not s.decks:
         errors.append("settings.decks must list at least one deck")
 
     def take(key, attr, ok, what):

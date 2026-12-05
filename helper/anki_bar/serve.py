@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from anki.collection import Collection
 
-from . import auth, paths, settings, sync
+from . import auth, decks, paths, settings, sync
 from .session import Session, StaleCard
 
 
@@ -156,9 +156,23 @@ class Server:
             _log(f"sync ({reason})")
             base = self.last_state or self._state()
             self._write({"event": "state", "state": {**base, "status": "syncing", "message": ""}})
-            op = op or (lambda: sync.sync(self.col, self.session))
+            op = op or self._sync_and_import
             self.thread = threading.Thread(target=self._run_sync, args=(op,), daemon=True)
             self.thread.start()
+
+    def _sync_and_import(self) -> dict:
+        """A normal sync; then, if it worked, link decks are fetched and synced up."""
+        result = sync.sync(self.col, self.session)
+        if result["status"] != "ready":
+            return result
+        got = decks.ensure(self.col, self.session)
+        if got["imported"]:
+            _log(f"imported {', '.join(got['imported'])}")
+            result = sync.sync(self.col, self.session)
+        if got["errors"]:
+            message = "; ".join(got["errors"])
+            result = {**result, "message": f"{result['message']}; {message}" if result["message"] else message}
+        return result
 
     def _run_sync(self, op) -> None:
         try:

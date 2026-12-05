@@ -32,9 +32,14 @@ class Session:
 
     def configure(self, settings: Settings, errors: list[str]) -> None:
         self.settings = settings
+        self._parse_errors = list(errors)
         self.errors = list(errors)
         self.mappings = self._valid_mappings(settings.mappings)
         self.apply_new_per_day()
+
+    def refresh(self) -> None:
+        """Re-check mappings and newPerDay, e.g. after decks or note types arrived."""
+        self.configure(self.settings, self._parse_errors)
 
     def _valid_mappings(self, maps: dict) -> dict:
         out = {}

@@ -244,3 +244,25 @@ def test_protocol_stream_separates_stdout():
         os.dup2(saved_fd, 1)
         os.close(saved_fd)
         sys.stdout = saved
+
+
+def test_link_decks_imported_after_successful_sync(deck_col, monkeypatch):
+    from anki_bar import decks as decks_mod
+    calls = []
+    monkeypatch.setattr(sync, "sync", lambda col, s: calls.append("sync") or {"status": "ready", "message": "", "fullSync": None})
+    monkeypatch.setattr(decks_mod, "ensure", lambda col, s: calls.append("ensure") or {"imported": ["X"], "errors": []})
+    srv = Server(deck_col, Session(deck_col), io.StringIO())
+    srv.handle(json.dumps({"id": 1, "cmd": "configure", "args": {"decks": [DECK]}}))
+    srv.wait_sync()
+    assert calls == ["sync", "ensure", "sync"]
+
+
+def test_link_decks_not_imported_when_logged_out(deck_col, monkeypatch):
+    from anki_bar import decks as decks_mod
+    calls = []
+    monkeypatch.setattr(sync, "sync", lambda col, s: {"status": "loggedOut", "message": "m", "fullSync": None})
+    monkeypatch.setattr(decks_mod, "ensure", lambda col, s: calls.append("ensure"))
+    srv = Server(deck_col, Session(deck_col), io.StringIO())
+    srv.handle(json.dumps({"id": 1, "cmd": "configure", "args": {"decks": [DECK]}}))
+    srv.wait_sync()
+    assert calls == []

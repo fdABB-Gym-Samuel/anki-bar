@@ -43,7 +43,10 @@ let system = pkgs.stdenv.hostPlatform.system; in
     plugins = [{
       package = inputs.anki-bar.packages.${system}.default;
       settings = {
-        decks = [ "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory" ];
+        decks = [{
+          name = "HSK 3.0 (2026) – HSK 1 Vocabulary · HSKStory";
+          url = "https://audio.hskstory.com/downloads/anki/hskstory-hsk1-anki-v11.apkg";
+        }];
         newPerDay = 20;
       };
     }];
@@ -66,11 +69,12 @@ called as `catppuccin-bar ipc call anki <command>`.
 
 ## First-time setup
 
-1. **Get the deck into your AnkiWeb account.** Import it once in desktop Anki, AnkiDroid or
-   AnkiMobile, then sync. The plugin doesn't import decks. Until the deck is there, the
-   tile says "Import … in Anki and sync". For Mandarin, the
-   [HSKStory HSK 1 deck](https://hskstory.com/anki/hsk-1) (HSK 3.0, 2026 list, with word and
-   sentence audio) works out of the box.
+1. **Decks:** give a deck as `{ name; url; }` (as above) and the plugin downloads it once to
+   `~/.local/share/anki-bar/decks/`, imports it after your first sync and syncs it to AnkiWeb,
+   so your phone gets it too. A link is never imported twice, even if you later delete the deck.
+   A plain name means a deck you already have; import those once in Anki and sync. For
+   Mandarin, the [HSKStory HSK 1 deck](https://hskstory.com/anki/hsk-1) (HSK 3.0, 2026 list,
+   with word and sentence audio) works out of the box.
 2. **Log in once:** `anki-bar login` (or `nix run <this flake> -- login`). It asks for your
    AnkiWeb email and password and stores **only the sync key AnkiWeb returns**, never your
    password, in `~/.local/share/anki-bar/auth.json` (mode 0600). This works while the bar
@@ -83,7 +87,7 @@ the pill is dimmed.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `decks` | (required) | Deck names to study. Pick the active one in the window; the choice is remembered without a rebuild. |
+| `decks` | (required) | Decks to study: a name, or `{ name; url; }` to have it downloaded and imported (https only). Pick the active one in the window; the choice is remembered without a rebuild. |
 | `newPerDay` | unset | New cards per day. When set, each listed deck gets its own options preset `anki-bar: <deck>` with this limit, which syncs, so your phone follows it too. When unset, Anki's own setting applies. |
 | `syncIntervalMinutes` | `10` | How often to sync; `0` means only at startup and when the window closes. |
 | `autoplayAudio` | `true` | Play the word's audio when the answer is revealed (and front audio when a card appears in the window). |

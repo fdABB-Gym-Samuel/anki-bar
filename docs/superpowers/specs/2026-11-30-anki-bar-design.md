@@ -476,3 +476,21 @@ in desktop Anki or AnkiDroid/AnkiMobile and sync.
 - How day rollover is detected (`col.sched.day_cutoff` or similar).
 - How the smoke test drives reveal/answer (extra IPC functions are fine, e.g.
   `reveal()` and `answer(n)` on the `anki` target).
+
+## Addendum (2026-12-05): decks from a link (owner's request)
+
+A `decks` entry may be a name (as before) or `{ name = "…"; url = "https://…/deck.apkg"; }`.
+
+- **When:** after a successful sync (so a fresh install first gets the user's AnkiWeb
+  collection, and importing never causes a one-way-sync conflict).
+- **Download:** if the deck named `name` isn't in the collection and this `url` hasn't been
+  imported before, the helper downloads it once to `<data dir>/decks/` (kept permanently).
+- **Import:** it imports the file with Anki's own importer, with the deck's own scheduling
+  left out, records the url in `<data dir>/decks/imported.json`, then syncs again so
+  AnkiWeb and other devices get the deck.
+- **Never twice:** a url that was imported once is never imported again, even if the deck
+  is later deleted.
+- **Problems** (download fails, or the file has no deck called `name`) appear in the state
+  `message` and are retried at the next sync. They're never fatal.
+- **Logged out:** nothing is downloaded; the hint says to log in first.
+- `http://` is accepted only for localhost (tests); otherwise `https://` is required.
