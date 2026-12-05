@@ -109,6 +109,8 @@ Singleton {
         && ["ready", "syncing", "offline", "loggedOut"].indexOf(state.status) >= 0
         && (state.missingDecks || []).indexOf(state.activeDeck) < 0
     property var idleWord: null
+    // "15h", "25m", "2d" until something is due (empty while cards are due). For idleQml.
+    readonly property string nextDueText: state && state.nextDueIn ? fmtDuration(state.nextDueIn) : ""
     onIdleChanged: if (idle && !idleWord) fetchIdleWord()
 
     function fetchIdleWord() {

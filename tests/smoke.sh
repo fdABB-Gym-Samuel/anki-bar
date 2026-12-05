@@ -136,4 +136,29 @@ expect_log "$out/done/dashboard.log" 'anki-bar: idle word .+' "idle tile shows a
 echo "inspect: $out/done/dashboard.png (stats + a word in the tile)"
 if grep -q 'select text to look it up' "$here/qml/ReviewWindow.qml"; then bad "footer still mentions selecting"; else ok "footer hint trimmed"; fi
 
+
+# 11. Your own QML for the idle view (idleQml), with an image next to it; and a custom pill icon.
+nix eval --json --impure --expr "
+  let f = builtins.getFlake \"$here\"; bar = f.inputs.catppuccin-bar.lib; d = bar.defaults;
+      sys = builtins.currentSystem;
+      tiles = map (t: if t.id == \"clock\" then { id = \"anki\"; col = 0; row = 0; w = 8; h = 4; } else t) d.dashboard.tiles;
+  in bar.mkRuntimeConfig {
+    bar = d.bar // { right = d.bar.right ++ [ \"anki\" ]; }; dashboard = d.dashboard // { inherit tiles; };
+    plugins = [ { package = f.packages.\${sys}.default; settings = {
+      decks = [ \"$DECK\" ]; newPerDay = 0; pillIcon = \"A\";
+      idleQml = \"$here/tests/fixtures/custom-idle/Idle.qml\"; }; } ];
+  }" > "$out/config-custom.json"
+fresh_data "$out/data-custom"
+ANKI_BAR_DATA="$out/data-custom" WAIT=7 \
+  "$qsbar/scripts/smoke.sh" dashboard "$out/custom" "$out/config-custom.json" >/dev/null || fail=1
+expect_log "$out/custom/dashboard.log" 'custom idle: next in [0-9]+[mhd]' "idleQml is loaded and can read nextDueText"
+echo "inspect: $out/custom/dashboard.png (big peach hours + purple square in the tile)"
+
+# 12. A broken idleQml falls back to the normal idle view.
+sed -E 's/"idleQml": ?"[^"]*"/"idleQml":"\/nonexistent\/Idle.qml"/' "$out/config-custom.json" > "$out/config-broken-idle.json"
+fresh_data "$out/data-broken-idle"
+ANKI_BAR_DATA="$out/data-broken-idle" WAIT=7 ALLOW='anki-bar: idleQml' \
+  "$qsbar/scripts/smoke.sh" dashboard "$out/broken-idle" "$out/config-broken-idle.json" >/dev/null || fail=1
+expect_log "$out/broken-idle/dashboard.log" 'anki-bar: idleQml .* failed to load; showing the default' "broken idleQml falls back"
+
 exit $fail

@@ -26,8 +26,26 @@ Item {
                         + String(s.text).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>").join(sep);
     }
 
+    // Your own QML instead (settings.idleQml: a path). It can `import AnkiBar` (the Anki
+    // singleton: state, hint, nextDueText, idleWord, fetchIdleWord(), playAudio()) and
+    // `import CatppuccinBar` (Theme). If it doesn't load, the default view is shown.
+    readonly property string customPath: settings && typeof settings.idleQml === "string" ? settings.idleQml : ""
+    Loader {
+        id: custom
+        anchors.fill: parent
+        active: idle.customPath !== ""
+        source: !active ? "" : (idle.customPath.startsWith("/") ? "file://" + idle.customPath : idle.customPath)
+        onLoaded: {
+            if ("settings" in item) item.settings = Qt.binding(() => idle.settings);
+            if ("textScale" in item) item.textScale = Qt.binding(() => idle.textScale);
+        }
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("anki-bar: idleQml " + idle.customPath + " failed to load; showing the default")
+    }
+
     ColumnLayout {
         anchors.fill: parent
+        visible: custom.status !== Loader.Ready
         spacing: Math.round(10 * idle.textScale)
 
         Text {

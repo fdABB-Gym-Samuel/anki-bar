@@ -145,10 +145,54 @@ the pill is dimmed.
 | `hideExampleReading` | `true` | Hide the example sentence's reading (pinyin) until you click the example. |
 | `hideExampleMeaning` | `true` | Hide the example sentence's translation too; one click on the example shows both. |
 | `idleTile` | `[ "stats" "word" ]` | What the tile and window show when nothing is due, in order: `"stats"` (reviewed today, learned, due tomorrow) and `"word"` (a word you've studied; click for another). `[ ]` leaves only the "Done for now" line. |
+| `idleQml` | unset | Your own QML file for that space instead (see below). |
+| `pillIcon` | `"文"` | The text/glyph before the count in the top bar (e.g. a Nerd Font icon). |
 | `mappings` | built-in | Which fields of a note type are the word, reading and so on (see below). |
 
 Problems with the settings (an unknown deck, a mapping naming a missing field) are logged by
 the bar (`anki-bar helper: …`) and never fatal.
+
+### Your own idle view (`idleQml`)
+
+When nothing is due, the tile and window can show your own QML instead of the built-in
+view. Keep the file and anything it uses (images) in one folder, and point at the file through
+the folder so relative paths work:
+
+```nix
+settings.idleQml = "${./anki-idle}/Idle.qml";   # ./anki-idle/ holds Idle.qml and bg.png
+```
+
+```qml
+// anki-idle/Idle.qml
+import QtQuick
+import CatppuccinBar   // Theme: the bar's colours and font
+import AnkiBar         // Anki: what the plugin knows
+
+Item {
+    Image { anchors.fill: parent; source: "bg.png"; fillMode: Image.PreserveAspectCrop; opacity: 0.4 }
+    Text {
+        anchors.centerIn: parent
+        text: Anki.nextDueText            // "15h", "25m", "2d"
+        color: Theme.peach
+        font.pixelSize: 64
+        font.bold: true
+    }
+}
+```
+
+What you can use from `Anki`:
+
+| Name | What |
+|---|---|
+| `Anki.nextDueText` | time until something is due, e.g. `"15h"` |
+| `Anki.hint` | the built-in line, e.g. "Done for now · next in 15h" or a login/offline message |
+| `Anki.state` | everything the helper reports (`due`, `today.reviewed/learned/dueTomorrow`, `activeDeck`, `status`, …; see docs/ARCHITECTURE.md) |
+| `Anki.idleWord`, `Anki.fetchIdleWord()` | a studied word (`word`/`reading` as `[{text, tone}]`, `meaning`, `audio`), and a new one |
+| `Anki.playAudio(path)`, `Anki.sync()`, `Anki.windowOpen` | actions |
+
+Your item may declare `property var settings` and `property real textScale` to receive the
+plugin settings and the text size. If the file fails to load, the error is logged and the
+built-in view is shown.
 
 ### Field mappings
 

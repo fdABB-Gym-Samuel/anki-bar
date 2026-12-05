@@ -27,7 +27,7 @@ and keys into **requests**. Only the helper touches the collection.
 | `qml/Anki.qml` | Singleton: starts/restarts the helper, sends requests, holds `state`, `revealed`, `windowOpen`, `hint`; plays audio. |
 | `qml/AnkiPill.qml`, `AnkiTile.qml`, `AnkiRoot.qml` | The bar item, dashboard tile and once-per-shell root (review window + IPC). |
 | `qml/CardView.qml` | Draws a card (mapped roles, or simplified HTML). Shared by tile and window. |
-| `qml/IdleView.qml` | What shows when nothing is due (`idleTile`: stats, a studied word). |
+| `qml/IdleView.qml` | What shows when nothing is due (`idleTile`: stats, a studied word). Loads `idleQml` instead when set, falling back to the built-in view. |
 | `qml/ReviewWindow.qml`, `GradeButtons.qml`, `DeckPicker.qml`, `FullSyncPanel.qml` | The review window and its parts. |
 | `helper/anki_bar/` | The helper: `__main__` (CLI), `serve`, `session`, `sync`, `auth`, `decks`, `render`, `mappings`, `settings`, `paths`. |
 | `helper/tests/` | pytest: unit tests and sync tests against a local `anki.syncserver`. |

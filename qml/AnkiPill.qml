@@ -14,7 +14,7 @@ Pill {
     visible: !!settings && Array.isArray(settings.decks) && settings.decks.length > 0
 
     readonly property string status: Anki.status
-    icon: "文"
+    icon: settings && typeof settings.pillIcon === "string" ? settings.pillIcon : "文"
     iconSize: 20
     label: status === "syncing" ? "" : String(Anki.dueTotal)
     accent: status === "error" || status === "fullSyncRequired" ? Theme.red
