@@ -208,6 +208,11 @@ mappings."HSKStory HSK 1 Recognition v1" = {
 };
 ```
 
+A mapping also applies to any note type that has **all** the fields it names (at least 3), so
+HSKStory's HSK 2, HSK 3, … decks use the built-in HSK 1 mapping without new entries.
+Cards with no mapping show their own HTML, simplified: the front large, images capped to 160 px
+high.
+
 For your own note types, give at least the fields its front uses. Every role is optional:
 `word reading meaning audio example exampleReading exampleMeaning exampleAudio`.
 

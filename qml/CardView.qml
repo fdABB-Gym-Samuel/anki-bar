@@ -216,7 +216,8 @@ Item {
         text: !view.card || view.card.mapped ? "" : ((view.revealed ? view.card.answerHtml : view.card.questionHtml) || "")
         color: Theme.text
         font.family: view.cjkFont
-        font.pixelSize: view.exampleSize
+        // The front is usually one word or a short prompt: show it large, like mapped cards.
+        font.pixelSize: view.revealed ? Math.round(22 * view.textScale) : Math.round(44 * view.textScale)
         horizontalAlignment: TextEdit.AlignHCenter
         verticalAlignment: TextEdit.AlignVCenter
     }

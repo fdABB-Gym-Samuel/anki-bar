@@ -12,6 +12,7 @@ from .settings import Settings
 
 RATINGS = {1: CardAnswer.AGAIN, 2: CardAnswer.HARD, 3: CardAnswer.GOOD, 4: CardAnswer.EASY}
 PRESET_PREFIX = "anki-bar: "
+MAX_IMAGE = 160   # px: images in unmapped cards are capped to this height
 
 
 class StaleCard(Exception):
@@ -56,6 +57,29 @@ class Session:
                     "showing its cards as HTML")
             else:
                 out[nt_name] = mapping
+        return out
+
+    def _mapping_for(self, nt: dict) -> dict | None:
+        """The mapping for a note type: its own by name, else one whose fields it all has.
+
+        So HSKStory's HSK 2 (3, …) note types use the HSK 1 mapping: same fields,
+        different name. A mapping needs at least 3 fields to be applied this way."""
+        own = self.mappings.get(nt["name"])
+        if own is not None:
+            return own
+        fields = {f["name"] for f in nt["flds"]}
+        for mapping in self.mappings.values():
+            if len(set(mapping.values())) >= 3 and set(mapping.values()) <= fields:
+                return mapping
+        return None
+
+    def _mapped_note_types(self) -> list[tuple[str, dict]]:
+        """(name, mapping) for every note type in the collection that has a mapping."""
+        out = []
+        for nt in self.col.models.all():
+            mapping = self._mapping_for(nt)
+            if mapping is not None:
+                out.append((nt["name"], mapping))
         return out
 
     def _existing_decks(self) -> list[str]:
@@ -228,7 +252,7 @@ class Session:
         media = self.col.media.dir()
         intervals = list(self.col.sched.describe_next_states(queued.states))
         nt = card.note_type()
-        mapping = self.mappings.get(nt["name"])
+        mapping = self._mapping_for(nt)
         template = card.template()
         note_fields = set(card.note().keys())
         if mapping and not all(f in note_fields for f in mapping.values()):
@@ -239,8 +263,8 @@ class Session:
             answer = render.split_answer(card.answer())
             return {
                 "id": card.id, "mapped": False, "intervals": intervals,
-                "questionHtml": render.simplify_html(question, media),
-                "answerHtml": render.simplify_html(answer, media),
+                "questionHtml": render.simplify_html(question, media, max_image=MAX_IMAGE),
+                "answerHtml": render.simplify_html(answer, media, max_image=MAX_IMAGE),
                 "audioQuestion": render.extract_audio(question, media),
                 "audioAnswer": render.extract_audio(answer, media),
             }
@@ -305,8 +329,8 @@ class Session:
         if not q:
             return []
         scored = {}
-        for nt_name, mapping in self.mappings.items():
-            if "word" not in mapping or self.col.models.by_name(nt_name) is None:
+        for nt_name, mapping in self._mapped_note_types():
+            if "word" not in mapping:
                 continue
             key_field = mapping.get("wordPlain") or mapping["word"]
             escaped = nt_name.replace("\\", "\\\\").replace('"', '\\"')
@@ -362,7 +386,7 @@ class Session:
         search = self._deck_search()
         if search is None:
             return None
-        mapped = [n for n in self.mappings if self.col.models.by_name(n) is not None]
+        mapped = [n for n, _ in self._mapped_note_types()]
         if not mapped:
             return None
         types = " or ".join('"note:' + n.replace('"', '\\"') + '"' for n in mapped)
@@ -370,7 +394,7 @@ class Session:
             nids = self.col.find_notes(f"{search} ({types}) {extra}".strip())
             if nids:
                 note = self.col.get_note(random.choice(nids))
-                mapping = self.mappings[note.note_type()["name"]]
+                mapping = self._mapping_for(note.note_type())
                 if all(f in note.keys() for f in mapping.values()):
                     return {"noteId": note.id, **self._roles_view(note, mapping, set(mapping))}
         return None

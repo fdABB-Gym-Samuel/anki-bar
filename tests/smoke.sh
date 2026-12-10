@@ -161,4 +161,33 @@ ANKI_BAR_DATA="$out/data-broken-idle" WAIT=7 ALLOW='anki-bar: idleQml' \
   "$qsbar/scripts/smoke.sh" dashboard "$out/broken-idle" "$out/config-broken-idle.json" >/dev/null || fail=1
 expect_log "$out/broken-idle/dashboard.log" 'anki-bar: idleQml .* failed to load; showing the default' "broken idleQml falls back"
 
+
+# 13. A deck without a field mapping: big images are capped, the front is large.
+fresh_data "$out/data-plain"
+magick -size 1200x1200 xc:'#f38ba8' "$out/data-plain/collection.media/big.png"
+ANKI_BAR_DATA="$out/data-plain" python3 - <<'PY'
+import os
+from anki.collection import Collection
+col = Collection(os.environ["ANKI_BAR_DATA"] + "/collection.anki2")
+note = col.new_note(col.models.by_name("Basic"))
+note["Front"], note["Back"] = "一起", 'together<br><img src="big.png">'
+col.add_note(note, col.decks.id("Plain"))
+col.close()
+PY
+nix eval --json --impure --expr "
+  let f = builtins.getFlake \"$here\"; bar = f.inputs.catppuccin-bar.lib; d = bar.defaults;
+      sys = builtins.currentSystem;
+  in bar.mkRuntimeConfig { bar = d.bar // { right = d.bar.right ++ [ \"anki\" ]; }; dashboard = d.dashboard;
+    plugins = [ { package = f.packages.\${sys}.default; settings = { decks = [ \"Plain\" ]; }; } ]; }" > "$out/config-plain.json"
+ANKI_BAR_DATA="$out/data-plain" WAIT=6 HOOK="qs -p '$qsbar' ipc call anki open" \
+  "$qsbar/scripts/smoke.sh" bar "$out/plain-front" "$out/config-plain.json" >/dev/null || fail=1
+ANKI_BAR_DATA="$out/data-plain" WAIT=6 HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal" \
+  "$qsbar/scripts/smoke.sh" bar "$out/plain-back" "$out/config-plain.json" >/dev/null || fail=1
+# The image (pink) must fit inside the window: no pink at the top or bottom of the screen.
+pink_rows=$(magick "$out/plain-back/bar.png" -crop 1920x120+0+0 +repage -fuzz 10% -fill black +opaque '#f38ba8' -fill white -opaque '#f38ba8' -format '%[fx:round(mean*w*h)]' info:)
+if [ "$pink_rows" -eq 0 ]; then ok "unmapped card: image capped inside the window"; else bad "unmapped card: image reaches the top of the screen ($pink_rows px)"; fi
+pink=$(magick "$out/plain-back/bar.png" -fuzz 10% -fill black +opaque '#f38ba8' -fill white -opaque '#f38ba8' -format '%[fx:round(mean*w*h)]' info:)
+if [ "$pink" -gt 0 ]; then ok "unmapped card: image still shown ($pink px)"; else bad "unmapped card: image missing"; fi
+echo "inspect: $out/plain-front/bar.png (large 一起) and $out/plain-back/bar.png (answer with a small pink square)"
+
 exit $fail

@@ -122,9 +122,10 @@ _KEEP_ATTRS = {"font": {"color", "size", "face"}, "img": {"src"}}
 
 
 class _Simplifier(HTMLParser):
-    def __init__(self, media_dir: Path):
+    def __init__(self, media_dir: Path, max_image: int | None = None):
         super().__init__(convert_charrefs=False)
         self.media_dir = media_dir
+        self.max_image = max_image
         self.out: list[str] = []
         self.skip = 0
 
@@ -142,6 +143,9 @@ class _Simplifier(HTMLParser):
             if tag == "img" and name == "src":
                 value = f"file://{self.media_dir}/{value}"
             kept.append(f' {name}="{htmllib.escape(value, quote=True)}"')
+        if tag == "img" and self.max_image:
+            # Qt rich text has no max-width; a fixed height keeps the aspect ratio.
+            kept.append(f' height="{self.max_image}"')
         self.out.append(f"<{tag}{''.join(kept)}>")
 
     def handle_startendtag(self, tag, attrs):
@@ -168,9 +172,9 @@ class _Simplifier(HTMLParser):
             self.out.append(f"&#{name};")
 
 
-def simplify_html(html: str, media_dir: Path) -> str:
+def simplify_html(html: str, media_dir: Path, max_image: int | None = None) -> str:
     """Card HTML reduced to what Qt rich text shows; images made absolute; scripts/audio gone."""
-    p = _Simplifier(Path(media_dir))
+    p = _Simplifier(Path(media_dir), max_image)
     p.feed(html)
     p.close()
     return "".join(p.out).strip()

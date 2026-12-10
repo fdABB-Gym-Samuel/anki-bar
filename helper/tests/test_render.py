@@ -99,3 +99,12 @@ def test_mappings_merged_override():
     assert merged[name] == {"word": "Hanzi", "meaning": "X"}
     assert merged["Other"] == {"word": "W"}
     assert mappings.merged(None) == mappings.BUILTIN
+
+
+def test_simplify_html_caps_image_size(tmp_path):
+    out = render.simplify_html('<img src="big.svg"><img src="x.png" width="900" height="900">', tmp_path, max_image=120)
+    import re
+    imgs = re.findall(r"<img[^>]*>", out)
+    assert len(imgs) == 2
+    for tag in imgs:
+        assert 'height="120"' in tag and "900" not in tag

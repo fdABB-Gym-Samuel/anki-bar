@@ -262,3 +262,48 @@ def test_random_word_none_for_unmapped_or_empty(deck_col):
     note["Front"], note["Back"] = "F", "B"
     deck_col.add_note(note, did)
     assert session_for(deck_col, {"decks": ["Plain"]}).random_word() is None
+
+
+def _clone_note_type(col, src_name, new_name, deck, word="一会儿"):
+    nt = col.models.copy(col.models.by_name(src_name))
+    nt["name"] = new_name
+    col.models.update_dict(nt)
+    note = col.new_note(col.models.by_name(new_name))
+    for f in note.keys():
+        note[f] = ""
+    note["Hanzi"] = word
+    note["ToneHanzi"] = word
+    note["TonePinyin"] = "yí huìr"
+    note["Meaning"] = "a moment"
+    col.add_note(note, col.decks.id(deck))
+    return note
+
+
+def test_mapping_applies_to_note_type_with_same_fields(deck_col):
+    _clone_note_type(deck_col, "HSKStory HSK 1 Recognition v1", "HSKStory HSK 2 Recognition v1", "HSK2")
+    card = session_for(deck_col, {"decks": ["HSK2"]}).state()["card"]
+    assert card["mapped"] is True
+    assert card["front"] == ["word"]
+    assert "".join(s["text"] for s in card["word"]) == "一会儿"
+
+
+def test_mapping_not_applied_when_fields_missing(deck_col):
+    did = deck_col.decks.id("Partial")
+    nt = deck_col.models.new("Partial type")
+    for f in ("Hanzi", "Meaning"):
+        deck_col.models.add_field(nt, deck_col.models.new_field(f))
+    t = deck_col.models.new_template("Card 1")
+    t["qfmt"], t["afmt"] = "{{Hanzi}}", "{{Meaning}}"
+    deck_col.models.add_template(nt, t)
+    deck_col.models.add_dict(nt)
+    note = deck_col.new_note(deck_col.models.by_name("Partial type"))
+    note["Hanzi"], note["Meaning"] = "好", "good"
+    deck_col.add_note(note, did)
+    assert session_for(deck_col, {"decks": ["Partial"]}).state()["card"]["mapped"] is False
+
+
+def test_inferred_mapping_used_by_lookup_and_random_word(deck_col):
+    _clone_note_type(deck_col, "HSKStory HSK 1 Recognition v1", "HSKStory HSK 2 Recognition v1", "HSK2", word="一会儿")
+    s = session_for(deck_col, {"decks": ["HSK2"]})
+    assert "一会儿" in ["".join(x["text"] for x in r["word"]) for r in s.lookup("一会儿")]
+    assert s.random_word() is not None

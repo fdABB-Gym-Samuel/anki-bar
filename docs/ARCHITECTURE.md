@@ -140,6 +140,8 @@ due, day rollover, a new login.
   only to recognise the word on a template.
   - Built-in mappings live in `mappings.py`; the settings' `mappings` override them per
     note type.
+  - A note type without its own mapping uses the first mapping whose fields (at least 3)
+    it all has (`Session._mapping_for`); that's how HSKStory's HSK 2+ note types are drawn.
   - A mapping naming fields the note type lacks is dropped (`configErrors`), and its cards
     fall back to HTML.
 - **Front and back come from the card's own template:**
