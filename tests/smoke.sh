@@ -212,4 +212,14 @@ else
   echo "skip: handover case needs a bar with live reload (set QSBAR=/path/to/qsbar)"
 fi
 
+
+# 15. A lookup with many matches stays inside the card area and scrolls.
+fresh_data "$out/data-many"
+ANKI_BAR_DATA="$out/data-many" WAIT=6 \
+  HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal; qs -p '$qsbar' ipc call anki lookup 我想你们在家里学习中文" \
+  "$qsbar/scripts/smoke.sh" bar "$out/many" "$out/config.json" >/dev/null || fail=1
+expect_log "$out/many/bar.log" 'anki-bar: lookup "我想你们在家里学习中文": ([89]|1[0-9]|20) matches' "lookup with many matches"
+expect_log "$out/many/bar.log" 'anki-bar: lookup popup scrolls' "long lookup popup is capped and scrolls"
+echo "inspect: $out/many/bar.png (popup below the header, list cut off at the bottom of the card area)"
+
 exit $fail

@@ -182,6 +182,7 @@ PanelWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
+                    height: Math.min(implicitHeight, parent.height)   // longer lists scroll
                     z: 20
                     textScale: win.textScale
                     toneColors: !win.settings || win.settings.toneColors !== false

@@ -153,7 +153,7 @@ Singleton {
         const t = String(text || "").trim();
         if (!t) { clearLookup(); return; }
         lookupText = t;
-        _send("lookup", { text: t }, (msg) => {
+        _send("lookup", { text: t, limit: 20 }, (msg) => {
             if (t !== lookupText) return;   // a newer selection won
             lookupResults = msg.ok ? msg.result : [];
             console.info("anki-bar: lookup \"" + t + "\": " + lookupResults.length + " matches");

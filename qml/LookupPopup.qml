@@ -1,6 +1,7 @@
 import Quickshell
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import CatppuccinBar
 
 // Words from the collection matching the current selection (Anki.lookupResults).
@@ -10,7 +11,8 @@ Rectangle {
     radius: 12
     color: Theme.mantle
     border.color: Theme.surface1
-    implicitHeight: col.implicitHeight + 24
+    // Natural height; whoever places the popup caps it (the list then scrolls).
+    implicitHeight: header.implicitHeight + list.implicitHeight + 32
     property real textScale: 1.0
     property bool toneColors: true
 
@@ -28,11 +30,12 @@ Rectangle {
 
     ColumnLayout {
         id: col
-        x: 12; y: 12
-        width: parent.width - 24
+        anchors.fill: parent
+        anchors.margins: 12
         spacing: 8
 
         RowLayout {
+            id: header
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
@@ -59,11 +62,33 @@ Rectangle {
             }
         }
 
+        Flickable {
+            id: flick
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentHeight: list.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                policy: flick.contentHeight > flick.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
+            readonly property bool scrolls: contentHeight > height + 1
+            onScrollsChanged: if (scrolls) console.info("anki-bar: lookup popup scrolls")
+            Connections {
+                target: Anki
+                function onLookupResultsChanged() { flick.contentY = 0; }
+            }
+
+            Column {
+                id: list
+                width: flick.width - 12   // room for the scrollbar
+                spacing: 8
+
         Repeater {
             model: Anki.lookupResults
             RowLayout {
                 required property var modelData
-                Layout.fillWidth: true
+                width: list.width
                 spacing: 10
                 Text {
                     textFormat: Text.RichText
@@ -98,6 +123,8 @@ Rectangle {
                     MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
                                 onClicked: Anki.playAudio(modelData.audio) }
                 }
+            }
+        }
             }
         }
     }
