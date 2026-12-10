@@ -8,7 +8,8 @@ Pill {
     required property var settings
     property string pluginId: ""
 
-    Component.onCompleted: Anki.ensureStarted(settings)
+    Component.onCompleted: { Anki.attach(); Anki.ensureStarted(settings); }
+    Component.onDestruction: Anki.detach()
     onSettingsChanged: Anki.ensureStarted(settings)
 
     visible: !!settings && Array.isArray(settings.decks) && settings.decks.length > 0

@@ -277,9 +277,30 @@ def protocol_stream():
     return stream
 
 
+def open_collection(wait: float) -> Collection | None:
+    """Open the collection, waiting up to `wait` seconds while another process has it
+    open (e.g. the previous helper, while the bar hands over to a reloaded plugin)."""
+    from anki.errors import DBError
+    deadline = time.monotonic() + wait
+    told = False
+    while True:
+        try:
+            return Collection(str(paths.collection_path()))
+        except DBError as e:
+            if time.monotonic() >= deadline:
+                _log(f"the collection is already open elsewhere ({e}); giving up")
+                return None
+            if not told:
+                _log("the collection is already open elsewhere; waiting for it")
+                told = True
+            time.sleep(0.5)
+
+
 def main() -> int:
     out = protocol_stream()
-    col = Collection(str(paths.collection_path()))
+    col = open_collection(float(os.environ.get("ANKI_BAR_OPEN_WAIT", "15")))
+    if col is None:
+        return 3
     session = Session(col)
     server = Server(col, session, out)
 

@@ -10,7 +10,8 @@ Tile {
     property string pluginId: ""
     property bool expanded: false
 
-    Component.onCompleted: Anki.ensureStarted(settings)
+    Component.onCompleted: { Anki.attach(); Anki.ensureStarted(settings); }
+    Component.onDestruction: Anki.detach()
     onSettingsChanged: Anki.ensureStarted(settings)
 
     readonly property var st: Anki.state

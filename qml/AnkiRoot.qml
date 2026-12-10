@@ -9,7 +9,8 @@ Scope {
     required property var settings
     property string pluginId: ""
 
-    Component.onCompleted: Anki.ensureStarted(settings)
+    Component.onCompleted: { Anki.attach(); Anki.ensureStarted(settings); }
+    Component.onDestruction: Anki.detach()
     onSettingsChanged: Anki.ensureStarted(settings)
 
     ReviewWindow { settings: root.settings }

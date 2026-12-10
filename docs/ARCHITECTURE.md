@@ -65,6 +65,11 @@ anki-bar serve                    the process the bar runs
   an ordinary exit. `ANKI_BAR_HELPER` overrides the command (space-separated).
 - **Restarts:** if it exits, the QML marks the state `error` ("helper not running") and
   restarts it after 1, 2, 4 … 60 s.
+- **Reloads:** each pill, tile and root `attach()`es to the singleton while it exists. When the
+  bar reloads the plugin from a new path (a rebuild, with the bar's live reload), the old
+  copy of the singleton has no users left and stops its helper after 1 s. The new helper
+  waits up to 15 s (`ANKI_BAR_OPEN_WAIT`) for the collection instead of failing with
+  "already open".
 - **Logs:** go to stderr, and the bar logs them as `anki-bar helper: …`.
 
 ### Protocol

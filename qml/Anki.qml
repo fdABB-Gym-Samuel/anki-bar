@@ -80,6 +80,27 @@ Singleton {
         else _queue.push(line);
     }
 
+    // ----- who is using the helper -----
+    // Every pill, tile and root attaches while it exists. When the bar reloads the plugin
+    // from a new path (e.g. after a rebuild) the old copy of this singleton loses all its
+    // users and stops its helper, so the new copy's helper can open the collection.
+    property int _users: 0
+    property bool _stopping: false
+    function attach() { _users++; unusedTimer.stop(); }
+    function detach() { _users = Math.max(0, _users - 1); if (_users === 0) unusedTimer.restart(); }
+    Timer {
+        id: unusedTimer
+        interval: 1000
+        onTriggered: {
+            if (anki._users > 0 || anki.helperStatus === "stopped") return;
+            console.info("anki-bar: helper stopped (no longer used)");
+            anki._stopping = true;
+            restart.stop();
+            if (proc.running) proc.running = false;
+            else anki.helperStatus = "stopped";
+        }
+    }
+
     function ensureStarted(newSettings) {
         if (!newSettings) return;
         const changed = JSON.stringify(newSettings) !== JSON.stringify(settings);
@@ -197,6 +218,7 @@ Singleton {
     }
 
     function _start() {
+        _stopping = false;
         helperStatus = helperStatus === "stopped" ? "starting" : "restarting";
         proc.running = true;
     }
@@ -248,6 +270,11 @@ Singleton {
         }
 
         onExited: (code) => {
+            if (anki._stopping) {           // stopped on purpose: no restart
+                anki._stopping = false;
+                anki.helperStatus = "stopped";
+                return;
+            }
             const wait = anki._backoff;
             anki._backoff = Math.min(60, anki._backoff * 2);
             anki.helperStatus = "restarting";

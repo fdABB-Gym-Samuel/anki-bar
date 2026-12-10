@@ -17,7 +17,8 @@ bad()  { echo "FAIL: $1"; fail=1; }
 expect_log() { if grep -Eq "$2" "$1"; then ok "$3"; else bad "$3 (no /$2/ in $1)"; fi; }
 count_log()  { grep -Ec "$2" "$1" || true; }
 
-qsbar=$(nix eval --raw --impure --expr "(builtins.getFlake \"$here\").inputs.catppuccin-bar.outPath")
+# QSBAR=<checkout> tests against another bar version than the flake input pins.
+qsbar=${QSBAR:-$(nix eval --raw --impure --expr "(builtins.getFlake \"$here\").inputs.catppuccin-bar.outPath")}
 plugin=$(nix build --no-link --print-out-paths "$here#default")
 helper=$(nix build --no-link --print-out-paths "$here#helper")
 seeded=$(nix build --no-link --print-out-paths "$here#seeded-data")
@@ -189,5 +190,26 @@ if [ "$pink_rows" -eq 0 ]; then ok "unmapped card: image capped inside the windo
 pink=$(magick "$out/plain-back/bar.png" -fuzz 10% -fill black +opaque '#f38ba8' -fill white -opaque '#f38ba8' -format '%[fx:round(mean*w*h)]' info:)
 if [ "$pink" -gt 0 ]; then ok "unmapped card: image still shown ($pink px)"; else bad "unmapped card: image missing"; fi
 echo "inspect: $out/plain-front/bar.png (large 一起) and $out/plain-back/bar.png (answer with a small pink square)"
+
+
+# 14. The bar reloads the plugin from a new path (what a rebuild does with live reload):
+#     the old helper is stopped and the new one takes over the collection.
+if grep -q 'watchChanges: true' "$qsbar/CatppuccinBar/Config.qml" 2>/dev/null; then
+  rm -rf "$out/plugin-v2"; cp -r "$plugin/lib/qt-6/qml/AnkiBar" "$out/plugin-v2"; chmod -R u+w "$out/plugin-v2"
+  sed "s#$plugin/lib/qt-6/qml/AnkiBar#$out/plugin-v2#g" "$out/config.json" > "$out/config-v2.json"
+  cp "$out/config.json" "$out/config-live.json"
+  fresh_data "$out/data-handover"
+  ANKI_BAR_DATA="$out/data-handover" WAIT=6 \
+    HOOK="cp '$out/config-v2.json' '$out/config-live.json'; qs -p '$qsbar' ipc call bar reload; sleep 10; qs -p '$qsbar' ipc call anki open" \
+    "$qsbar/scripts/smoke.sh" bar "$out/handover" "$out/config-live.json" >/dev/null || fail=1
+  expect_log "$out/handover/bar.log" 'anki-bar: helper stopped \(no longer used\)' "old plugin copy stops its helper"
+  after=$(sed -n '/helper stopped (no longer used)/,$p' "$out/handover/bar.log" | grep -c 'anki-bar: state ' || true)
+  if [ "$after" -ge 1 ]; then ok "new helper took over after the reload ($after states)"; else bad "no helper state after the reload"; fi
+  tail_err=$(sed -n '/helper stopped (no longer used)/,$p' "$out/handover/bar.log" | grep -c 'helper exited, restarting' || true)
+  if [ "$tail_err" -le 1 ]; then ok "no restart loop after the handover ($tail_err restarts)"; else bad "restart loop after the handover ($tail_err restarts)"; fi
+  echo "inspect: $out/handover/bar.png (window open, card shown, no 'helper not running')"
+else
+  echo "skip: handover case needs a bar with live reload (set QSBAR=/path/to/qsbar)"
+fi
 
 exit $fail

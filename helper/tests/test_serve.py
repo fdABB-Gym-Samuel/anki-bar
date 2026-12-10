@@ -287,3 +287,31 @@ def test_random_word_command(deck_col, monkeypatch):
     srv.handle(json.dumps({"id": 13, "cmd": "randomWord"}))
     msgs = lines(out)
     assert msgs[0]["ok"] and msgs[0]["result"]["word"] and len(msgs) == 1
+
+
+def test_serve_waits_for_collection_to_be_free(deck_col):
+    """A new helper started while another still has the collection open (e.g. the bar
+    reloaded the plugin) waits for it instead of crashing."""
+    env = dict(os.environ, ANKI_BAR_TICK_SECONDS="60", ANKI_BAR_OPEN_WAIT="20")
+    proc = subprocess.Popen([sys.executable, "-m", "anki_bar", "serve"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        time.sleep(3)                      # deck_col still holds the collection
+        assert proc.poll() is None, proc.stderr.read()
+        deck_col.close()                   # the old helper lets go
+        proc.stdin.write(json.dumps({"id": 1, "cmd": "configure", "args": {"decks": [DECK]}}) + "\n")
+        proc.stdin.flush()
+        assert _read_json(proc, timeout=30)["id"] == 1
+        proc.stdin.close()
+        assert proc.wait(timeout=15) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_serve_gives_up_clearly_if_never_free(deck_col):
+    env = dict(os.environ, ANKI_BAR_OPEN_WAIT="2")
+    r = subprocess.run([sys.executable, "-m", "anki_bar", "serve"], input="", text=True,
+                       capture_output=True, env=env, timeout=30)
+    assert r.returncode != 0
+    assert "already open" in r.stderr and "Traceback" not in r.stderr
