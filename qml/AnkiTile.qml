@@ -20,29 +20,23 @@ Tile {
         anchors.margins: Theme.tilePad
         spacing: 6
 
-        // Header: deck + counts (new / learning / review, in Anki's colours).
+        // Header: the deck printed on the board, then the counts (new /
+        // learning / review) in flap cells with printed labels.
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Text {
+            Caption {
                 Layout.fillWidth: true
                 text: tile.st && tile.st.activeDeck ? tile.st.activeDeck : "Anki"
-                color: Theme.subtext0
-                font.family: Theme.font
-                font.pixelSize: Theme.fontSizeSmall
-                font.bold: true
                 elide: Text.ElideRight
             }
             Repeater {
-                model: tile.st ? [[tile.st.due.new, Theme.blue], [tile.st.due.learning, Theme.red],
-                                  [tile.st.due.review, Theme.green]] : []
-                Text {
+                model: tile.st ? [["new", tile.st.due.new], ["lrn", tile.st.due.learning], ["rev", tile.st.due.review]] : []
+                Row {
                     required property var modelData
-                    text: modelData[0]
-                    color: modelData[1]
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.bold: true
+                    spacing: 4
+                    Caption { anchors.verticalCenter: parent.verticalCenter; text: modelData[0] }
+                    FlapText { anchors.verticalCenter: parent.verticalCenter; text: String(modelData[1]); dims: Theme.flapBar }
                 }
             }
         }
