@@ -129,7 +129,7 @@ Item {
                     id: label
                     anchors.centerIn: parent
                     text: parent.modelData[0]
-                    color: parent.active ? Theme.text : Theme.overlay1
+                    color: parent.active ? Theme.text : Theme.overlay0
                     font.family: Theme.font
                     font.pixelSize: view.smallSize
                 }
@@ -185,7 +185,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: "Videos need Qt Multimedia (see the README)"
-                color: Theme.overlay1
+                color: Theme.overlay0
                 font.family: Theme.font
                 font.pixelSize: view.smallSize
             }
@@ -200,7 +200,7 @@ Item {
                 Text {
                     required property var modelData
                     text: modelData[0]
-                    color: modelData[1] ? Theme.subtext1 : Theme.overlay1
+                    color: modelData[1] ? Theme.subtext1 : Theme.overlay0
                     style: Text.Outline
                     styleColor: Theme.crust
                     font.family: Theme.font
