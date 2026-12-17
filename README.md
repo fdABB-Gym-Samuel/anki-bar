@@ -9,12 +9,17 @@ built for learning Mandarin but usable with any deck.
   Again / Hard / Good / Easy.
 - **Review window**: a focused session. It opens from the pill or a keybind.
   - Keys: <kbd>Space</kbd> reveals, <kbd>1</kbd>–<kbd>4</kbd> grade, <kbd>U</kbd> undoes,
-    <kbd>D</kbd> opens the deck picker (↑/↓, Enter), <kbd>R</kbd> syncs now, <kbd>Esc</kbd> closes.
+    <kbd>D</kbd> opens the deck picker (↑/↓, Enter), <kbd>R</kbd> syncs now, <kbd>Esc</kbd> closes,
+    <kbd>M</kbd> switches to the card's pictures and videos (←/→ for the next one).
   - **Deck picker:** your configured decks first, then every other deck in your collection.
   - **↻** syncs now (otherwise it syncs every 10 minutes, at startup and when the window closes).
   - **⚙** sets this deck's new cards/day and reviews/day. They're saved in the deck's Anki
     options, so your phone follows.
   - **▶** plays the word, and the example sentence's own ▶ plays the sentence.
+  - **Media tab:** after the reveal, a card with pictures or videos on its back gets
+    "Card · Media" at the top. Media shows them one at a time, fitted to the window; a video
+    plays there (click to pause or play it again). Videos need Qt Multimedia, which the bar
+    adds for this plugin; without it you see the video's still.
   - **Look words up:** select text in the example sentence or meaning, and a popup lists the
     matching words from your decks (the exact word, words containing it, and the words inside
     it) with reading, meaning and ▶. "copy" puts the selection on the clipboard. It works for
@@ -72,7 +77,7 @@ let system = pkgs.stdenv.hostPlatform.system; in
 }
 ```
 
-The other keybind commands are `open`, `close`, `sync`, `reveal` and `answer <1-4>`, all
+The other keybind commands are `open`, `close`, `sync`, `reveal`, `media` and `answer <1-4>`, all
 called as `catppuccin-bar ipc call anki <command>`.
 
 ## Install without Nix
@@ -206,6 +211,11 @@ mappings."HSKStory HSK 1 Recognition v1" = {
   example = "ExampleHanzi"; exampleReading = "ExamplePinyin";
   exampleMeaning = "ExampleEnglish"; exampleAudio = "StoryTitle";
 };
+mappings."wordfinch" = {             # cards from the Wordfinch browser extension
+  word = "Word"; reading = "Reading"; meaning = "Meaning";
+  example = "Sentence"; exampleReading = "SentenceReading";
+  exampleMeaning = "SentenceTranslation"; exampleAudio = "Audio";   # Audio: the sentence's recording
+};
 ```
 
 A mapping also applies to any note type that has **all** the fields it names (at least 3), so
@@ -218,7 +228,10 @@ For your own note types, give at least the fields its front uses. Every role is 
 
 - **Tones** come from `tone-N` / `toneN` span classes if the field has them. Otherwise
   they're worked out from the pinyin (tone marks or numbers) and matched to the characters.
-- **Audio** may be `[sound:…]` or `<audio src=…>`.
+- **Audio** may be `[sound:…]` or `<audio src=…>`. Anki's text-to-speech tags
+  (`[anki:tts …]…[/anki:tts]`) aren't shown.
+- **Pictures and videos** (`<img>`, `<video src poster>`) on the back go to the Media tab,
+  mapped or not. Images named `_…` belong to the template (a deck's logo) and are left out.
 
 ## Sync, and what is never done without asking
 

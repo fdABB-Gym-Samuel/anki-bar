@@ -22,6 +22,7 @@ Scope {
         function close(): void { Anki.windowOpen = false; }
         function sync(): void { Anki.sync(); }
         function reveal(): void { Anki.reveal(); }
+        function media(): void { Anki.toggleMedia(); }
         function answer(ease: int): void { Anki.answer(ease); }
         function lookup(text: string): void { Anki.lookup(text); }
         function limits(newPerDay: int, reviewsPerDay: int): void { Anki.setLimits(newPerDay, reviewsPerDay); }

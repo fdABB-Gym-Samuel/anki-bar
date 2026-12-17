@@ -41,6 +41,11 @@ fresh_data() { # <dir>: a writable copy of the seeded data dir
 }
 
 export QML_IMPORT_PATH="$plugin/lib/qt-6/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+# Qt Multimedia, as the bar adds it for this plugin (qtModules): videos in the Media tab
+if [ -n "${ANKI_BAR_QTMULTIMEDIA:-}" ]; then
+  export QML_IMPORT_PATH="$QML_IMPORT_PATH:$ANKI_BAR_QTMULTIMEDIA/lib/qt-6/qml"
+  export QT_PLUGIN_PATH="$ANKI_BAR_QTMULTIMEDIA/lib/qt-6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+fi
 export PATH="$helper/bin:$PATH"
 
 # 1. Bar and dashboard with the pill and tile.
@@ -221,5 +226,51 @@ ANKI_BAR_DATA="$out/data-many" WAIT=6 \
 expect_log "$out/many/bar.log" 'anki-bar: lookup "我想你们在家里学习中文": ([89]|1[0-9]|20) matches' "lookup with many matches"
 expect_log "$out/many/bar.log" 'anki-bar: lookup popup scrolls' "long lookup popup is capped and scrolls"
 echo "inspect: $out/many/bar.png (popup below the header, list cut off at the bottom of the card area)"
+
+
+# 16. A card with a clip (as Wordfinch makes them): mapped by the built-in mapping; after the reveal the
+#     Media tab (m) plays the clip.
+fresh_data "$out/data-media"
+media="$out/data-media/collection.media"
+ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=25:duration=3 -f lavfi -i sine=frequency=440:duration=3 \
+  -c:v libvpx-vp9 -b:v 300k -c:a libopus -shortest "$media/wf-1-clip.webm"
+ffmpeg -loglevel error -y -i "$media/wf-1-clip.webm" -frames:v 1 "$media/wf-1.png"
+ffmpeg -loglevel error -y -i "$media/wf-1-clip.webm" -vn -c:a copy "$media/wf-1.webm"
+ANKI_BAR_DATA="$out/data-media" python3 - <<'PY'
+import os
+from anki.collection import Collection
+col = Collection(os.environ["ANKI_BAR_DATA"] + "/collection.anki2")
+mm = col.models
+nt = mm.new("wordfinch")
+for f in ("Word", "Reading", "Meaning", "Sentence", "SentenceTranslation", "Screenshot", "Audio", "Source", "SentenceReading"):
+    mm.add_field(nt, mm.new_field(f))
+t = mm.new_template("Recognition")
+t["qfmt"] = '<div class="word">{{Word}}</div>'
+t["afmt"] = ('{{FrontSide}}<hr id="answer">{{Reading}}{{Meaning}}{{Audio}}{{Screenshot}}{{Sentence}}'
+             '{{SentenceReading}}{{SentenceTranslation}}{{Source}}')
+mm.add_template(nt, t)
+mm.add_dict(nt)
+note = col.new_note(mm.by_name("wordfinch"))
+note["Word"], note["Meaning"] = "流利", "fluent"
+note["Reading"] = 'liúlì <span class="tts">[anki:tts lang=zh_CN]流利[/anki:tts]</span>'
+note["Sentence"], note["SentenceReading"] = "说一口<b>流利</b>的中文", "shuō yì kǒu liú lì de zhōng wén"
+note["SentenceTranslation"], note["Audio"] = "speak fluent Chinese", "[sound:wf-1.webm]"
+note["Screenshot"] = '<video src="wf-1-clip.webm" poster="wf-1.png" controls playsinline preload="metadata"></video>'
+col.add_note(note, col.decks.id("WF"))
+col.close()
+PY
+nix eval --json --impure --expr "
+  let f = builtins.getFlake \"$here\"; bar = f.inputs.catppuccin-bar.lib; d = bar.defaults;
+      sys = builtins.currentSystem;
+  in bar.mkRuntimeConfig { bar = d.bar // { right = d.bar.right ++ [ \"anki\" ]; }; dashboard = d.dashboard;
+    plugins = [ { package = f.packages.\${sys}.default; settings = { decks = [ \"WF\" ]; autoplayAudio = false; }; } ]; }" > "$out/config-media.json"
+ANKI_BAR_DATA="$out/data-media" WAIT=6 HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal" \
+  "$qsbar/scripts/smoke.sh" bar "$out/media-card" "$out/config-media.json" >/dev/null || fail=1
+ANKI_BAR_DATA="$out/data-media" WAIT=7 \
+  HOOK="qs -p '$qsbar' ipc call anki open; qs -p '$qsbar' ipc call anki reveal; qs -p '$qsbar' ipc call anki media; sleep 1.5" \
+  "$qsbar/scripts/smoke.sh" bar "$out/media" "$out/config-media.json" >/dev/null || fail=1
+expect_log "$out/media/bar.log" 'anki-bar: media shown \(1\)' "m shows the Media tab"
+expect_log "$out/media/bar.log" 'anki-bar: video playing' "the clip plays in the Media tab"
+echo "inspect: $out/media-card/bar.png (wordfinch card: Card · Media tabs) and $out/media/bar.png (the clip)"
 
 exit $fail

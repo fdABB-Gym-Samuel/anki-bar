@@ -87,6 +87,9 @@ PanelWindow {
                 else if (e.key === Qt.Key_U) Anki.undo();
                 else if (e.key === Qt.Key_D) picker.open();
                 else if (e.key === Qt.Key_R) Anki.sync();
+                else if (e.key === Qt.Key_M) Anki.toggleMedia();
+                else if (Anki.mediaShown && (e.key === Qt.Key_Left || e.key === Qt.Key_H)) cardView.stepMedia(-1);
+                else if (Anki.mediaShown && (e.key === Qt.Key_Right || e.key === Qt.Key_L)) cardView.stepMedia(1);
                 else return;
                 e.accepted = true;
             }
@@ -142,7 +145,11 @@ PanelWindow {
                 visible: Anki.status !== "fullSyncRequired"
 
                 CardView {
+                    id: cardView
                     anchors.fill: parent
+                    mediaTabs: true
+                    showMedia: Anki.mediaShown
+                    onMediaToggled: Anki.toggleMedia()
                     visible: Anki.card !== null
                     card: Anki.card
                     revealed: Anki.revealed
@@ -212,6 +219,7 @@ PanelWindow {
                 font.family: Theme.font
                 font.pixelSize: Math.round(12 * win.textScale)
                 text: (Anki.revealed ? "1–4 grade" : "space reveal")
+                      + (Anki.revealed && Anki.mediaCount > 0 ? (Anki.mediaShown ? " · m card" : " · m media") : "")
                       + " · u undo · d deck · r refresh · esc close"
             }
         }

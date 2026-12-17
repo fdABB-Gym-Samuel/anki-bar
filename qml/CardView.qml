@@ -8,6 +8,9 @@ import CatppuccinBar
 //
 // With `selectable`, the word, meaning and example can be selected with the
 // mouse; a selection looks the text up in the collection (Anki.lookup).
+//
+// With `mediaTabs`, a revealed card with pictures or videos gets a Media tab
+// (`showMedia`): one at a time, videos played (CardVideo.qml).
 Item {
     id: view
 
@@ -19,6 +22,16 @@ Item {
     property bool hideExampleReading: true
     property bool hideExampleMeaning: true
     property bool selectable: false
+    property bool mediaTabs: false
+    property bool showMedia: false
+    signal mediaToggled()
+
+    readonly property var media: card && card.media ? card.media : []
+    readonly property bool hasMedia: mediaTabs && revealed && media.length > 0
+    readonly property bool mediaPage: hasMedia && showMedia
+    property int mediaIndex: 0
+    readonly property var shownMedia: media.length ? media[Math.min(mediaIndex, media.length - 1)] : null
+    function stepMedia(d) { if (media.length) mediaIndex = (mediaIndex + d + media.length) % media.length; }
 
     readonly property bool mapped: card !== null && card.mapped === true
     readonly property var roles: card === null ? [] : (mapped ? (revealed ? card.back : card.front) : [])
@@ -26,7 +39,7 @@ Item {
 
     // The example's reading and translation stay hidden until it is clicked (per card).
     property bool exampleReadingShown: false
-    onCardChanged: exampleReadingShown = false
+    onCardChanged: { exampleReadingShown = false; mediaIndex = 0; }
     readonly property bool showExampleReading: !hideExampleReading || exampleReadingShown
     readonly property bool showExampleMeaning: !hideExampleMeaning || exampleReadingShown
     readonly property string hiddenExampleLabel: {
@@ -95,10 +108,120 @@ Item {
         }
     }
 
+    // Card | Media, once revealed (m switches too).
+    Row {
+        id: tabs
+        z: 2
+        anchors.top: parent.top
+        anchors.right: parent.right
+        spacing: 2
+        visible: view.hasMedia
+        Repeater {
+            model: [["Card", false], ["Media · " + view.media.length, true]]
+            Rectangle {
+                required property var modelData
+                readonly property bool active: view.showMedia === modelData[1]
+                width: label.implicitWidth + 16
+                height: label.implicitHeight + 6
+                radius: height / 2
+                color: active ? Theme.surface1 : "transparent"
+                Text {
+                    id: label
+                    anchors.centerIn: parent
+                    text: parent.modelData[0]
+                    color: parent.active ? Theme.text : Theme.overlay1
+                    font.family: Theme.font
+                    font.pixelSize: view.smallSize
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (!parent.active) view.mediaToggled()
+                }
+            }
+        }
+    }
+
+    // The Media tab: one picture or video at a time; ←/→ (h/l) or the arrows for the others.
+    Item {
+        id: mediaPane
+        anchors.fill: parent
+        anchors.topMargin: tabs.height + 8
+        visible: view.mediaPage
+
+        Image {
+            anchors.fill: parent
+            visible: view.shownMedia !== null && view.shownMedia.kind === "image"
+            source: visible ? "file://" + view.shownMedia.path : ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+        }
+        Loader {
+            id: videoLoader
+            anchors.fill: parent
+            // only while shown: leaving the tab (or the card) stops the video
+            active: view.mediaPage && view.shownMedia !== null && view.shownMedia.kind === "video"
+            source: "CardVideo.qml"
+            onLoaded: {
+                item.path = Qt.binding(() => view.shownMedia ? view.shownMedia.path : "");
+                item.poster = Qt.binding(() => view.shownMedia && view.shownMedia.poster ? view.shownMedia.poster : "");
+                item.textScale = Qt.binding(() => view.textScale);
+            }
+            onStatusChanged: if (status === Loader.Error) console.log("anki-bar: video needs Qt Multimedia; showing its still")
+        }
+        // Without Qt Multimedia: the video's still, and why it doesn't play.
+        Column {
+            anchors.fill: parent
+            visible: videoLoader.active && videoLoader.status === Loader.Error
+            spacing: 6
+            Image {
+                width: parent.width
+                height: parent.height - note.height - 6
+                source: parent.visible && view.shownMedia.poster ? "file://" + view.shownMedia.poster : ""
+                fillMode: Image.PreserveAspectFit
+            }
+            Text {
+                id: note
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: "Videos need Qt Multimedia (see the README)"
+                color: Theme.overlay1
+                font.family: Theme.font
+                font.pixelSize: view.smallSize
+            }
+        }
+        Row {
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 14
+            visible: view.media.length > 1
+            Repeater {
+                model: [["‹", -1], [(view.mediaIndex + 1) + " / " + view.media.length, 0], ["›", 1]]
+                Text {
+                    required property var modelData
+                    text: modelData[0]
+                    color: modelData[1] ? Theme.subtext1 : Theme.overlay1
+                    style: Text.Outline
+                    styleColor: Theme.crust
+                    font.family: Theme.font
+                    font.pixelSize: modelData[1] ? view.readingSize : view.smallSize
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        enabled: parent.modelData[1] !== 0
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: view.stepMedia(parent.modelData[1])
+                    }
+                }
+            }
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
+        anchors.topMargin: view.hasMedia ? tabs.height : 0
         spacing: Math.round(8 * view.textScale)
-        visible: view.mapped
+        visible: view.mapped && !view.mediaPage
 
         Text {
             Layout.fillWidth: true
@@ -212,7 +335,8 @@ Item {
     // Unmapped note types: Anki's HTML, simplified by the helper.
     CardText {
         anchors.fill: parent
-        visible: view.card !== null && !view.mapped
+        anchors.topMargin: view.hasMedia ? tabs.height : 0
+        visible: view.card !== null && !view.mapped && !view.mediaPage
         text: !view.card || view.card.mapped ? "" : ((view.revealed ? view.card.answerHtml : view.card.questionHtml) || "")
         color: Theme.text
         font.family: view.cjkFont

@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from conftest import DECK
@@ -307,3 +308,60 @@ def test_inferred_mapping_used_by_lookup_and_random_word(deck_col):
     s = session_for(deck_col, {"decks": ["HSK2"]})
     assert "一会儿" in ["".join(x["text"] for x in r["word"]) for r in s.lookup("一会儿")]
     assert s.random_word() is not None
+
+
+def test_a_cards_images_and_videos_come_with_it(deck_col):
+    media = Path(deck_col.media.dir())
+    for name in ("shot.webp", "clip.webm", "pic.png"):
+        (media / name).write_bytes(b"x")
+    note = deck_col.new_note(deck_col.models.by_name("Basic"))
+    note["Front"] = "猫"
+    note["Back"] = 'cat <img src="pic.png"><video src="clip.webm" poster="shot.webp"></video>'
+    deck_col.add_note(note, deck_col.decks.id("Media"))
+    card = session_for(deck_col, {"decks": ["Media"]}).state()["card"]
+    assert [m["kind"] for m in card["media"]] == ["image", "video"]
+    assert card["media"][1]["poster"].endswith("shot.webp")
+
+
+def _wordfinch_note(col, deck):
+    """A card as Wordfinch makes it (its note type, fields and templates)."""
+    mm = col.models
+    nt = mm.new("wordfinch")
+    for f in ("Word", "Reading", "Meaning", "Sentence", "SentenceTranslation", "Screenshot", "Audio", "Source",
+              "SentenceReading"):
+        mm.add_field(nt, mm.new_field(f))
+    t = mm.new_template("Recognition")
+    t["qfmt"] = '<div class="word">{{Word}}</div>'
+    t["afmt"] = ('{{FrontSide}}<hr id="answer">{{#Reading}}<div class="reading">{{Reading}}</div>{{/Reading}}'
+                 '<div class="meaning">{{Meaning}}</div>{{Audio}}{{#Screenshot}}<div class="shot">{{Screenshot}}</div>'
+                 '{{/Screenshot}}{{#Sentence}}<div class="sentence">{{Sentence}}</div>{{/Sentence}}'
+                 '{{#SentenceReading}}<div>{{SentenceReading}}</div>{{/SentenceReading}}'
+                 '{{#SentenceTranslation}}<div>{{SentenceTranslation}}</div>{{/SentenceTranslation}}'
+                 '{{#Source}}<div class="source">{{Source}}</div>{{/Source}}')
+    mm.add_template(nt, t)
+    mm.add_dict(nt)
+    media = Path(col.media.dir())
+    for name in ("w-1.webp", "w-1.webm", "w-1-clip.webm"):
+        (media / name).write_bytes(b"x")
+    note = col.new_note(mm.by_name("wordfinch"))
+    note["Word"] = "流利"
+    note["Reading"] = 'liúlì <span class="tts">[anki:tts lang=zh_CN]流利[/anki:tts]</span>'
+    note["Meaning"] = "fluent"
+    note["Sentence"] = "说一口<b>流利</b>的中文"
+    note["SentenceReading"] = "shuō yì kǒu liú lì de zhōng wén"
+    note["SentenceTranslation"] = "speak fluent Chinese"
+    note["Audio"] = "[sound:w-1.webm]"
+    note["Screenshot"] = '<video src="w-1-clip.webm" poster="w-1.webp" controls playsinline preload="metadata"></video>'
+    col.add_note(note, col.decks.id(deck))
+
+
+def test_wordfinch_cards_are_mapped_with_the_clip_as_media(deck_col):
+    _wordfinch_note(deck_col, "WF")
+    card = session_for(deck_col, {"decks": ["WF"]}).state()["card"]
+    assert card["mapped"] is True and card["front"] == ["word"]
+    assert "".join(s["text"] for s in card["reading"]) == "liúlì"          # Anki's speech tag isn't text
+    assert card["exampleMeaning"] == "speak fluent Chinese"
+    assert "".join(s["text"] for s in card["exampleReading"]).replace(" ", "") == "shuōyìkǒuliúlìdezhōngwén"
+    assert card["exampleAudio"].endswith("w-1.webm")
+    assert card["media"] == [{"kind": "video", "path": str(Path(deck_col.media.dir()) / "w-1-clip.webm"),
+                              "poster": str(Path(deck_col.media.dir()) / "w-1.webp")}]

@@ -108,3 +108,20 @@ def test_simplify_html_caps_image_size(tmp_path):
     assert len(imgs) == 2
     for tag in imgs:
         assert 'height="120"' in tag and "900" not in tag
+
+
+def test_media_lists_images_and_videos_that_exist(tmp_path):
+    from anki_bar import render
+    for name in ("shot.webp", "clip.webm", "photo.png", "_deck-logo.svg"):
+        (tmp_path / name).write_bytes(b"x")
+    html = ('<img src="_deck-logo.svg"> <img src="photo.png"> <img src="gone.png">'
+            '<video src="clip.webm" poster="shot.webp" controls></video> <img src="photo.png">')
+    assert render.extract_media(html, tmp_path) == [
+        {"kind": "image", "path": str(tmp_path / "photo.png"), "poster": None},
+        {"kind": "video", "path": str(tmp_path / "clip.webm"), "poster": str(tmp_path / "shot.webp")},
+    ]   # template images ("_…"), missing files and repeats left out
+
+
+def test_strip_html_drops_ankis_speech_tag():
+    from anki_bar import render
+    assert render.strip_html('liúlì <span class="tts">[anki:tts lang=zh_CN]流利[/anki:tts]</span>') == "liúlì"

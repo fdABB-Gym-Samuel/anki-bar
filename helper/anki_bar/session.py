@@ -258,11 +258,13 @@ class Session:
         if mapping and not all(f in note_fields for f in mapping.values()):
             mapping = None  # e.g. a note type that arrived by sync after configure
         layout = render.roles(mapping, template["qfmt"], template["afmt"]) if mapping else None
+        # pictures and videos on the back (the answer shows the front too): a tab after the reveal
+        shown = render.extract_media(card.answer(), media)
         if layout is None:
             question = card.question()
             answer = render.split_answer(card.answer())
             return {
-                "id": card.id, "mapped": False, "intervals": intervals,
+                "id": card.id, "mapped": False, "intervals": intervals, "media": shown,
                 "questionHtml": render.simplify_html(question, media, max_image=MAX_IMAGE),
                 "answerHtml": render.simplify_html(answer, media, max_image=MAX_IMAGE),
                 "audioQuestion": render.extract_audio(question, media),
@@ -270,7 +272,7 @@ class Session:
             }
         front, back = layout
         return {
-            "id": card.id, "mapped": True, "intervals": intervals,
+            "id": card.id, "mapped": True, "intervals": intervals, "media": shown,
             "front": front, "back": back,
             **self._roles_view(card.note(), mapping, set(front) | set(back)),
         }
@@ -280,7 +282,8 @@ class Session:
         media = self.col.media.dir()
 
         def field(role):
-            return note[mapping[role]] if role in mapping and role in shown else None
+            # without Anki's speech tag (Wordfinch's reading has one): Anki speaks it, here it'd be text
+            return render.TTS.sub("", note[mapping[role]]) if role in mapping and role in shown else None
 
         def text_segments(role, reading_role):
             value = field(role)

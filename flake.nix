@@ -27,7 +27,10 @@
     {
       packages = forAllSystems ({ pkgs, ... }: rec {
         # The bar plugin: add it to programs.catppuccinBar.plugins.
-        default = catppuccin-bar.lib.mkPlugin pkgs {
+        # qtModules: videos in the Media tab need Qt Multimedia, which Quickshell isn't built with; the bar
+        # takes it from its own nixpkgs (set in the metadata directly: works with bars from before mkPlugin
+        # took it too).
+        default = (catppuccin-bar.lib.mkPlugin pkgs {
           pname = "anki-bar";
           version = "0.1.0";
           src = ./qml;
@@ -37,7 +40,11 @@
           tiles.default = "AnkiTile.qml";
           root = "AnkiRoot.qml";
           runtimeInputs = [ helper pkgs.pipewire ];
-        };
+        }).overrideAttrs (old: {
+          passthru = old.passthru // {
+            catppuccinBarPlugin = old.passthru.catppuccinBarPlugin // { qtModules = [ "qtmultimedia" ]; };
+          };
+        });
 
         # Tests: a data dir whose collection already holds the HSKStory deck.
         seeded-data = pkgs.runCommand "anki-bar-seeded-data" {
@@ -94,12 +101,15 @@
             pkgs.sway
             pkgs.grim
             pkgs.imagemagick
+            pkgs.qt6.qtmultimedia   # tests/smoke.sh: the Media tab's videos
+            pkgs.ffmpeg             # tests/smoke.sh: a clip to play
           ];
           ANKI_BAR_TEST_DECK = testDeckFor pkgs;
           # Glyphs + CJK characters for headless screenshots.
           FONTCONFIG_FILE = pkgs.makeFontsConf {
             fontDirectories = [ pkgs.nerd-fonts.jetbrains-mono pkgs.noto-fonts-cjk-sans ];
           };
+          ANKI_BAR_QTMULTIMEDIA = pkgs.qt6.qtmultimedia;
           shellHook = ''
             export PYTHONPATH=${pythonPathFor pkgs}:$PWD/helper''${PYTHONPATH:+:$PYTHONPATH}
           '';

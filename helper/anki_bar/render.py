@@ -25,6 +25,10 @@ _SOUND = re.compile(r"\[sound:[^\]]*\]")
 _AUDIO_ELEM = re.compile(r"<(audio|video)\b.*?</\1\s*>", re.S | re.I)
 _AUDIO_SRC = re.compile(
     r"\[sound:([^\]]+)\]|<(?:audio|source)\b[^>]*?\bsrc\s*=\s*[\"']([^\"']+)[\"']", re.I)
+# Anki's text-to-speech tag: Anki speaks it (a play button); here it's not text
+TTS = re.compile(r"\[anki:tts[^\]]*\].*?\[/anki:tts\]", re.S)
+_MEDIA_TAG = re.compile(r"<(img|video)\b([^>]*)>", re.I)
+_ATTR = re.compile(r"""\b(src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
 _ANSWER_HR = re.compile(r"<hr\s+id\s*=\s*[\"']?answer[\"']?\s*/?>", re.I)
 _FIELD_REF = re.compile(r"\{\{([#^/]?)([^}]+?)\}\}")
 _SPECIAL_FIELDS = {"FrontSide", "Tags", "Deck", "Subdeck", "Card", "Type", "CardFlag"}
@@ -38,6 +42,7 @@ def strip_html(html: str) -> str:
     """Plain text: tags and audio removed, entities unescaped, whitespace collapsed."""
     text = _AUDIO_ELEM.sub("", html)
     text = _SOUND.sub("", text)
+    text = TTS.sub("", text)
     text = re.sub(r"<br\s*/?>", " ", text, flags=re.I)
     text = _TAG.sub("", text)
     text = htmllib.unescape(text).replace("\xa0", " ")
@@ -100,6 +105,32 @@ def align_hanzi(hanzi: str, reading: list[Segment]) -> list[Segment]:
             i += 1
         else:
             out.append({"text": c, "tone": 0})
+    return out
+
+
+def extract_media(html: str, media_dir: Path) -> list[dict]:
+    """The card's pictures and videos, in order: {"kind": "image"|"video", "path", "poster"} with absolute paths of
+    files that exist. Images named "_…" belong to the template (a deck's logo), not the card: left out."""
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def existing(name: str | None) -> str | None:
+        if not name:
+            return None
+        name = htmllib.unescape(name).strip()
+        if not name or name.startswith("_") or "/" in name or "\\" in name:
+            return None
+        path = Path(media_dir) / name
+        return str(path) if path.is_file() else None
+
+    for m in _MEDIA_TAG.finditer(html):
+        attrs = {a.group(1).lower(): a.group(2) or a.group(3) or a.group(4) for a in _ATTR.finditer(m.group(2))}
+        path = existing(attrs.get("src"))
+        if path is None or path in seen:
+            continue
+        seen.add(path)
+        kind = "video" if m.group(1).lower() == "video" else "image"
+        out.append({"kind": kind, "path": path, "poster": existing(attrs.get("poster")) if kind == "video" else None})
     return out
 
 

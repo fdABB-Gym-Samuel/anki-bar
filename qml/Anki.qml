@@ -13,6 +13,10 @@ Singleton {
     property var state: null
     // Whether the current card's answer is shown (shared by tile and window).
     property bool revealed: false
+    // The window shows the revealed card's pictures and videos (its Media tab) instead of the card.
+    property bool mediaShown: false
+    onRevealedChanged: if (!revealed) mediaShown = false
+    readonly property int mediaCount: card && card.media ? card.media.length : 0
     property bool windowOpen: false
     property var settings: null
     property string helperStatus: "stopped"   // stopped | starting | running | restarting
@@ -115,6 +119,12 @@ Singleton {
         if (settings && settings.autoplayAudio !== false) {
             for (const path of _backAudio(card)) { playAudio(path); break; }
         }
+    }
+
+    function toggleMedia() {
+        if (!revealed || mediaCount === 0) return;
+        mediaShown = !mediaShown;
+        console.info("anki-bar: media " + (mediaShown ? "shown (" + mediaCount + ")" : "hidden"));
     }
 
     function answer(ease) {

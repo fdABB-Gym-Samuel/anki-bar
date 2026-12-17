@@ -15,6 +15,16 @@ BUILTIN: dict[str, dict[str, str]] = {
         "exampleMeaning": "ExampleEnglish",
         "exampleAudio": "StoryTitle",
     },
+    # Wordfinch (the browser extension): the line's recording is the example's audio
+    "wordfinch": {
+        "word": "Word",
+        "reading": "Reading",
+        "meaning": "Meaning",
+        "example": "Sentence",
+        "exampleReading": "SentenceReading",
+        "exampleMeaning": "SentenceTranslation",
+        "exampleAudio": "Audio",
+    },
 }
 
 
