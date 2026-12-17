@@ -175,6 +175,7 @@ class Server:
         result = sync.sync(self.col, self.session)
         if result["status"] != "ready":
             return result
+        self.session.refresh()   # note types may have changed (a field added elsewhere): errors as they are now
         got = decks.ensure(self.col, self.session)
         if got["imported"]:
             _log(f"imported {', '.join(got['imported'])}")

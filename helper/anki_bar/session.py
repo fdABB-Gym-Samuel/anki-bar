@@ -55,8 +55,9 @@ class Session:
                 self.errors.append(
                     f"mapping for {nt_name!r}: field(s) {', '.join(map(repr, bad))} not in the note type; "
                     "showing its cards as HTML")
-            else:
-                out[nt_name] = mapping
+            # kept either way: each card is checked against its note's fields, so a field that arrives later
+            # (by sync) is used without a restart
+            out[nt_name] = mapping
         return out
 
     def _mapping_for(self, nt: dict) -> dict | None:

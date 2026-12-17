@@ -365,3 +365,16 @@ def test_wordfinch_cards_are_mapped_with_the_clip_as_media(deck_col):
     assert card["exampleAudio"].endswith("w-1.webm")
     assert card["media"] == [{"kind": "video", "path": str(Path(deck_col.media.dir()) / "w-1-clip.webm"),
                               "poster": str(Path(deck_col.media.dir()) / "w-1.webp")}]
+
+
+def test_a_field_arriving_after_startup_brings_the_mapping_back(deck_col):
+    _wordfinch_note(deck_col, "WF")
+    mm = deck_col.models
+    nt = mm.by_name("wordfinch")
+    mm.remove_field(nt, next(f for f in nt["flds"] if f["name"] == "SentenceReading"))
+    s = session_for(deck_col, {"decks": ["WF"]})               # started before the field came (by sync)
+    assert s.state()["card"]["mapped"] is False and s.errors
+    nt = mm.by_name("wordfinch")
+    mm.add_field(nt, mm.new_field("SentenceReading"))
+    mm.save(nt)
+    assert s.state()["card"]["mapped"] is True                 # no restart needed
